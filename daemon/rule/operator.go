@@ -41,6 +41,7 @@ const (
 	OpTrue                = Operand("true")
 	OpProcessID           = Operand("process.id")
 	OpProcessPath         = Operand("process.path")
+	OpAppIdentity         = Operand("app.identity")
 	OpProcessParentPath   = Operand("process.parent.path")
 	OpProcessCmd          = Operand("process.command")
 	OpProcessEnvPrefix    = Operand("process.env.")
@@ -339,6 +340,8 @@ func (o *Operator) Match(con *conman.Connection, hasChecksums bool) bool {
 		return true
 	} else if o.Operand == OpList {
 		return o.listMatch(con, hasChecksums)
+	} else if o.Operand == OpAppIdentity {
+		return o.cb(con.Identity.Key())
 	} else if o.Operand == OpProcessPath {
 		return o.cb(con.Process.Path)
 	} else if o.Operand == OpProcessParentPath {

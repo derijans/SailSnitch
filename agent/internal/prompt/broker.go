@@ -1,0 +1,164 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+
+package prompt
+
+import (
+	"context"
+	"crypto/rand"
+	"encoding/hex"
+	"errors"
+	"sync"
+	"time"
+
+	"sailsnitch/agent/internal/protocol"
+)
+
+const tokenBytes = 16
+
+// ErrUnanswered is returned when no answer arrives before the prompt timeout.
+var ErrUnanswered = errors.New("question was not answered in time")
+
+// Presenter shows a question to the user until the returned function is called.
+type Presenter interface {
+	Present(question Question) (withdraw func(), err error)
+}
+
+// Broker asks the user one question per app at a time. Identical pending
+// questions share one prompt. Each answer token works once.
+type Broker struct {
+	presenter Presenter
+	timeout   time.Duration
+
+	mu       sync.Mutex
+	byKey    map[string]*pendingQuestion
+	byToken  map[string]*pendingQuestion
+	appTurns map[string]chan struct{}
+}
+
+type pendingQuestion struct {
+	question Question
+	answered chan struct{}
+	answer   Answer
+}
+
+// NewBroker returns a broker that waits at most timeout for each answer.
+func NewBroker(presenter Presenter, timeout time.Duration) *Broker {
+	return &Broker{
+		presenter: presenter,
+		timeout:   timeout,
+		byKey:     make(map[string]*pendingQuestion),
+		byToken:   make(map[string]*pendingQuestion),
+		appTurns:  make(map[string]chan struct{}),
+	}
+}
+
+// Ask presents the connection to the user and waits for the answer.
+func (b *Broker) Ask(ctx context.Context, connection *protocol.Connection) (Answer, Question, error) {
+	ctx, cancel := context.WithTimeout(ctx, b.timeout)
+	defer cancel()
+
+	pending, isNew, err := b.pendingFor(connection)
+	if err != nil {
+		return Answer{}, Question{}, err
+	}
+	if !isNew {
+		answer, err := awaitAnswer(ctx, pending)
+		return answer, pending.question, err
+	}
+	defer b.forget(pending)
+
+	turn := b.appTurn(pending.question.App())
+	select {
+	case turn <- struct{}{}:
+		defer func() { <-turn }()
+	case <-ctx.Done():
+		return Answer{}, pending.question, ErrUnanswered
+	}
+
+	withdraw, err := b.presenter.Present(pending.question)
+	if err != nil {
+		return Answer{}, pending.question, err
+	}
+	defer withdraw()
+	answer, err := awaitAnswer(ctx, pending)
+	return answer, pending.question, err
+}
+
+// Answer resolves the question with token. It reports false for unknown
+// or already used tokens.
+func (b *Broker) Answer(token string, answer Answer) bool {
+	b.mu.Lock()
+	pending, found := b.byToken[token]
+	delete(b.byToken, token)
+	b.mu.Unlock()
+	if !found {
+		return false
+	}
+	pending.answer = answer
+	close(pending.answered)
+	return true
+}
+
+// Pending returns the open question with token.
+func (b *Broker) Pending(token string) (Question, bool) {
+	b.mu.Lock()
+	defer b.mu.Unlock()
+	pending, found := b.byToken[token]
+	if !found {
+		return Question{}, false
+	}
+	return pending.question, true
+}
+
+func (b *Broker) pendingFor(connection *protocol.Connection) (*pendingQuestion, bool, error) {
+	token, err := newToken()
+	if err != nil {
+		return nil, false, err
+	}
+	question := Question{Token: token, Connection: connection}
+
+	b.mu.Lock()
+	defer b.mu.Unlock()
+	if pending, found := b.byKey[question.coalescingKey()]; found {
+		return pending, false, nil
+	}
+	pending := &pendingQuestion{question: question, answered: make(chan struct{})}
+	b.byKey[question.coalescingKey()] = pending
+	b.byToken[token] = pending
+	return pending, true, nil
+}
+
+func (b *Broker) forget(pending *pendingQuestion) {
+	b.mu.Lock()
+	defer b.mu.Unlock()
+	delete(b.byKey, pending.question.coalescingKey())
+	delete(b.byToken, pending.question.Token)
+}
+
+func (b *Broker) appTurn(app string) chan struct{} {
+	b.mu.Lock()
+	defer b.mu.Unlock()
+	turn, found := b.appTurns[app]
+	if !found {
+		turn = make(chan struct{}, 1)
+		b.appTurns[app] = turn
+	}
+	return turn
+}
+
+func awaitAnswer(ctx context.Context, pending *pendingQuestion) (Answer, error) {
+	select {
+	case <-pending.answered:
+		return pending.answer, nil
+	case <-ctx.Done():
+		return Answer{}, ErrUnanswered
+	}
+}
+
+func newToken() (string, error) {
+	random := make([]byte, tokenBytes)
+	if _, err := rand.Read(random); err != nil {
+		return "", err
+	}
+	return hex.EncodeToString(random), nil
+}

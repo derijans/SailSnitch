@@ -13,6 +13,7 @@ import (
 	"sailsnitch/daemon/netlink"
 	"sailsnitch/daemon/netstat"
 	"sailsnitch/daemon/procmon"
+	"sailsnitch/daemon/procmon/sailfish"
 	"sailsnitch/daemon/ui/protocol"
 
 	"github.com/google/gopacket/layers"
@@ -23,6 +24,8 @@ type Connection struct {
 	Pkt     *netfilter.Packet
 	Entry   *netstat.Entry
 	Process *procmon.Process
+
+	Identity sailfish.Identity
 
 	Protocol string
 	DstHost  string
@@ -100,6 +103,9 @@ func newConnectionImpl(nfp *netfilter.Packet, c *Connection, protoType string) (
 
 	if c.Process = procmon.FindProcess(pid, showUnknownCons); c.Process == nil {
 		return nil, fmt.Errorf("could not find process by its pid %d for: %s", pid, c)
+	}
+	if err := c.resolveIdentity(pid, uid); err != nil {
+		return nil, fmt.Errorf("could not resolve the identity of pid %d for: %s: %w", pid, c, err)
 	}
 
 	return c, nil
@@ -263,9 +269,10 @@ func (c *Connection) Serialize() *protocol.Connection {
 		ProcessId:        uint32(c.Process.ID),
 		ProcessPath:      c.Process.Path,
 		ProcessArgs:      c.Process.Args,
-		ProcessEnv:       c.Process.Env,
-		ProcessCwd:       c.Process.CWD,
 		ProcessChecksums: c.Process.Checksums,
 		ProcessTree:      c.Process.Tree,
+		AppIdentity:      c.Identity.Key(),
+		AppVerified:      c.Identity.Verified(),
+		AppPermissions:   c.Identity.Permissions,
 	}
 }

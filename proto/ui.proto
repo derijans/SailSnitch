@@ -142,6 +142,9 @@ message Connection {
     map<string, string> process_env = 12;
     map<string, string> process_checksums = 13;
     repeated StringInt process_tree = 14;
+    string app_identity = 15;
+    bool app_verified = 16;
+    repeated string app_permissions = 17;
 }
 
 message Operator {

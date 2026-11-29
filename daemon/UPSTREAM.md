@@ -37,6 +37,22 @@
 - The rules checker now requires each interception rule to be the first rule of its chain, not only present.
 - The conntrack table is no longer flushed when interception starts. Flushing can make ConnMan's `filter INPUT` drop packets of existing connections, including the SSH session. `Internal.FlushConnsOnStart` stays available and defaults to `false`.
 
+### Sailfish identity (new)
+
+- `procmon/sailfish` resolves each connection's process to an identity: a verified sandboxed app (`app:<desktop file id>`), a verified system service (`unit:<name>.service`), or an unverified binary path (`exe:<path>`).
+- A sandbox claim is accepted only after checking the firejail sandbox registry, the desktop file `Exec` binary, and the process `exe` or its mapped app binary. Raw `firejail` runs cannot claim an app.
+- `conman.Connection.Identity` holds the identity. The rule operand `app.identity` matches its key. The connection log line prints it.
+
+### UI runs unprivileged (new)
+
+The UI is `sailsnitch-agent`, running as the session user, while the daemon runs as root. Upstream trusted the UI with root actions. The fork does not.
+
+- The daemon connects to the UI socket only if `SO_PEERCRED` shows a session uid (100000 to 499999).
+- Rule names must match `^[A-Za-z0-9][A-Za-z0-9._-]{0,127}$` in `rule.Deserialize`, `Loader.Add`, `Replace` and `Delete`. Upstream joined the name into `<rules dir>/<name>.json`, so `../` names wrote or deleted any file as root.
+- The UI may only enable or disable interception and add, change, enable, disable or delete rules. `CHANGE_CONFIG` (log file and rules paths), `TASK_START`, `TASK_STOP` and `RELOAD_FW_RULES` are refused. The UI-driven task packages `tasks/nodemonitor`, `tasks/pidmonitor` and `tasks/socketsmonitor` are removed.
+- `Connection.Serialize` no longer sends the process environment or working directory, which the session user cannot read for other users' processes. It sends `app_identity`, `app_verified` and `app_permissions` (new `ui.proto` fields 15 to 17).
+- New default rule `000-allow-system-services`: allow verified system services (`app.identity` matches `^unit:`).
+
 ### Removed subsystems
 
 These cannot run on Sailfish OS 5.2 and were dead code there:

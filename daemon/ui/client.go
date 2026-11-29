@@ -287,9 +287,8 @@ func (c *Client) openSocket() (err error) {
 	if c.isUnixSocket {
 		network := c.unixSockPrefix
 		c.con, err = grpc.NewClient(target, dialOption,
-			grpc.WithContextDialer(func(ctx context.Context, addr string) (net.Conn, error) {
-				var dialer net.Dialer
-				return dialer.DialContext(ctx, network, addr)
+			grpc.WithContextDialer(func(ctx context.Context, address string) (net.Conn, error) {
+				return dialSessionAgent(ctx, network, address)
 			}))
 	} else {
 		// https://pkg.go.dev/google.golang.org/grpc/keepalive#ClientParameters

@@ -156,6 +156,9 @@ func (l *Loader) Load(path string) error {
 
 // Add adds a rule to the list of rules, and optionally saves it to disk.
 func (l *Loader) Add(rule *Rule, saveToDisk bool) error {
+	if err := ValidateName(rule.Name); err != nil {
+		return err
+	}
 	l.addUserRule(rule)
 	if saveToDisk {
 		fileName := filepath.Join(l.Path, fmt.Sprintf("%s.json", rule.Name))
@@ -166,6 +169,9 @@ func (l *Loader) Add(rule *Rule, saveToDisk bool) error {
 
 // Replace adds a rule to the list of rules, and optionally saves it to disk.
 func (l *Loader) Replace(rule *Rule, saveToDisk bool) error {
+	if err := ValidateName(rule.Name); err != nil {
+		return err
+	}
 	if err := l.replaceUserRule(rule); err != nil {
 		return err
 	}
@@ -199,6 +205,9 @@ func (l *Loader) Save(rule *Rule, path string) error {
 // If the duration is Always (i.e: saved on disk), it'll attempt to delete
 // it from disk.
 func (l *Loader) Delete(ruleName string) error {
+	if err := ValidateName(ruleName); err != nil {
+		return err
+	}
 	l.Lock()
 	defer l.Unlock()
 

@@ -83,6 +83,9 @@ func (r *Rule) Match(con *conman.Connection, hasChecksums bool) bool {
 
 // Deserialize translates back the rule received to a Rule object
 func Deserialize(reply *protocol.Rule) (*Rule, error) {
+	if err := ValidateName(reply.Name); err != nil {
+		return nil, err
+	}
 	if reply.Operator == nil {
 		log.Warning("Deserialize rule, Operator nil")
 		return nil, fmt.Errorf("invalid operator")

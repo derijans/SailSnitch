@@ -15,7 +15,7 @@ func logConnection(con *conman.Connection, matched *rule.Rule) {
 	if matched != nil && matched.Enabled {
 		action, ruleName = matched.Action, matched.Name
 	}
-	log.Info("connection %s pid=%d uid=%d exe=%s -> %s:%d action=%s rule=%s",
-		con.Protocol, con.Process.ID, con.Entry.UserId, con.Process.Path,
+	log.Info("connection %s pid=%d uid=%d app=%s verified=%t -> %s:%d action=%s rule=%s",
+		con.Protocol, con.Process.ID, con.Entry.UserId, con.Identity.Key(), con.Identity.Verified(),
 		con.To(), con.DstPort, action, ruleName)
 }

@@ -1,11 +1,9 @@
 package ui
 
 import (
-	"encoding/json"
 	"fmt"
 	"io"
 	"os"
-	"strconv"
 	"strings"
 	"time"
 
@@ -16,10 +14,6 @@ import (
 	"sailsnitch/daemon/log"
 	"sailsnitch/daemon/procmon/monitor"
 	"sailsnitch/daemon/rule"
-	"sailsnitch/daemon/tasks/base"
-	"sailsnitch/daemon/tasks/nodemonitor"
-	"sailsnitch/daemon/tasks/pidmonitor"
-	"sailsnitch/daemon/tasks/socketsmonitor"
 	"sailsnitch/daemon/ui/config"
 	"sailsnitch/daemon/ui/protocol"
 )
@@ -59,27 +53,6 @@ func (c *Client) getClientConfig() *protocol.ClientConfig {
 		Rules:             ruleList,
 		SystemFirewall:    sysfw,
 	}
-}
-
-func (c *Client) handleActionChangeConfig(stream protocol.UI_NotificationsClient, ntf *protocol.Notification) {
-	log.Info("[notification] Reloading configuration, type: %d, id: %d", ntf.Type, ntf.Id)
-	// Parse received configuration first, to get the new proc monitor method.
-	newConf, err := config.Parse(ntf.Data)
-	if err != nil {
-		log.Warning("[notification] error parsing received config: %v", ntf.Data)
-		c.sendNotificationReply(stream, ntf.Type, ntf.Id, "", err)
-		return
-	}
-
-	c.reloadConfiguration(true, &newConf)
-
-	// this save operation triggers a regular re-loadConfiguration()
-	err = config.Save(configFile, ntf.Data)
-	if err != nil {
-		log.Warning("[notification] CHANGE_CONFIG not applied %s", err)
-	}
-
-	c.sendNotificationReply(stream, ntf.Type, ntf.Id, "", err)
 }
 
 func (c *Client) handleActionEnableRule(stream protocol.UI_NotificationsClient, ntf *protocol.Notification) {
@@ -135,87 +108,6 @@ func (c *Client) handleActionDeleteRule(stream protocol.UI_NotificationsClient, 
 	c.sendNotificationReply(stream, ntf.Type, ntf.Id, "", err)
 }
 
-func (c *Client) handleActionTaskStart(stream protocol.UI_NotificationsClient, ntf *protocol.Notification) {
-	var taskConf base.TaskNotification
-	err := json.Unmarshal([]byte(ntf.Data), &taskConf)
-	if err != nil {
-		log.Error("parsing TaskStart, err: %s, %s", err, ntf.Data)
-		c.sendNotificationReply(stream, ntf.Type, ntf.Id, "", err)
-		return
-	}
-	switch taskConf.Name {
-	//case downloader.Name:
-	// save to disk
-	//  - c.sendNotifReply(ok - nook)
-	case pidmonitor.Name:
-		conf, ok := taskConf.Data.(map[string]interface{})
-		if !ok {
-			log.Error("[pidmon] TaskStart.Data, PID err (string expected): %v", taskConf)
-			return
-		}
-		pid, err := strconv.Atoi(conf["pid"].(string))
-		if err != nil {
-			log.Error("[pidmon] TaskStart.Data, PID err: %s, %v", err, taskConf)
-			c.sendNotificationReply(stream, ntf.Type, ntf.Id, "", err)
-			return
-		}
-		interval, _ := conf["interval"].(string)
-		c.monitorProcessDetails(pid, interval, stream, ntf)
-	case nodemonitor.Name:
-		conf, ok := taskConf.Data.(map[string]interface{})
-		if !ok {
-			log.Error("[nodemon] TaskStart.Data, \"node\" err (string expected): %v", taskConf)
-			return
-		}
-		c.monitorNode(conf["node"].(string), conf["interval"].(string), stream, ntf)
-	case socketsmonitor.Name:
-		c.monitorSockets(taskConf.Data, stream, ntf)
-	default:
-		log.Debug("TaskStart, unknown task: %v", taskConf)
-		//c.sendNotificationReply(stream, ntf.Type, ntf.Id, "", err)
-	}
-}
-
-func (c *Client) handleActionTaskStop(stream protocol.UI_NotificationsClient, ntf *protocol.Notification) {
-	var taskConf base.TaskNotification
-	err := json.Unmarshal([]byte(ntf.Data), &taskConf)
-	if err != nil {
-		log.Error("parsing TaskStop, err: %s, %s", err, ntf.Data)
-		c.sendNotificationReply(stream, ntf.Type, ntf.Id, "", fmt.Errorf("error stopping task: %s", ntf.Data))
-		return
-	}
-	switch taskConf.Name {
-	case pidmonitor.Name:
-		conf, ok := taskConf.Data.(map[string]interface{})
-		if !ok {
-			log.Error("[pidmon] TaskStop.Data, PID err (string expected): %v", taskConf)
-			return
-		}
-		pid, err := strconv.Atoi(conf["pid"].(string))
-		if err != nil {
-			log.Error("TaskStop.Data, err: %s, %s, %v+, %q", err, ntf.Data, taskConf.Data, taskConf.Data)
-			c.sendNotificationReply(stream, ntf.Type, ntf.Id, "", err)
-			return
-		}
-		TaskMgr.RemoveTask(fmt.Sprint(taskConf.Name, "-", pid))
-
-	case nodemonitor.Name:
-		conf, ok := taskConf.Data.(map[string]interface{})
-		if !ok {
-			log.Error("[pidmon] TaskStop.Data, PID err (string expected): %v", taskConf)
-			return
-		}
-		TaskMgr.RemoveTask(fmt.Sprint(nodemonitor.Name, "-", conf["node"].(string)))
-
-	case socketsmonitor.Name:
-		TaskMgr.RemoveTask(socketsmonitor.Name)
-
-	default:
-		log.Debug("TaskStop, unknown task: %v", taskConf)
-		//c.sendNotificationReply(stream, ntf.Type, ntf.Id, "", err)
-	}
-}
-
 func (c *Client) handleActionEnableInterception(stream protocol.UI_NotificationsClient, ntf *protocol.Notification) {
 	log.Info("[notification] starting interception")
 	monitor.ReconfigureMonitorMethod(c.config.ProcMonitorMethod)
@@ -236,83 +128,6 @@ func (c *Client) handleActionDisableInterception(stream protocol.UI_Notification
 		return
 	}
 	c.sendNotificationReply(stream, ntf.Type, ntf.Id, "", nil)
-}
-
-func (c *Client) handleActionReloadFw(stream protocol.UI_NotificationsClient, ntf *protocol.Notification) {
-	log.Info("[notification] reloading firewall")
-
-	sysfw, err := firewall.Deserialize(ntf.SysFirewall)
-	if err != nil {
-		log.Warning("firewall.Deserialize() error: %s", err)
-		c.sendNotificationReply(stream, ntf.Type, ntf.Id, "", fmt.Errorf("error reloading firewall, invalid rules"))
-		return
-	}
-	if err := firewall.SaveConfiguration(sysfw); err != nil {
-		c.sendNotificationReply(stream, ntf.Type, ntf.Id, "", fmt.Errorf("error saving system firewall rules: %s", err))
-		return
-	}
-	// TODO:
-	// - add new API endpoints to delete, add or change rules atomically.
-	// - a global goroutine where errors can be sent to the server (GUI).
-	go func(c *Client) {
-		var errors string
-		for {
-			select {
-			case fwerr := <-firewall.ErrorsChan():
-				errors = fmt.Sprint(errors, fwerr, ",")
-				if firewall.ErrChanEmpty() {
-					goto ExitWithError
-				}
-
-			// FIXME: can this operation last longer than 2s? if there're more than.. 100...10000 rules?
-			case <-time.After(2 * time.Second):
-				log.Debug("[notification] reload firewall. timeout fired, no errors?")
-				c.sendNotificationReply(stream, ntf.Type, ntf.Id, "", nil)
-				goto Exit
-
-			}
-		}
-	ExitWithError:
-		c.sendNotificationReply(stream, ntf.Type, ntf.Id, "", fmt.Errorf("%s", errors))
-	Exit:
-	}(c)
-
-}
-
-func (c *Client) handleNotification(stream protocol.UI_NotificationsClient, ntf *protocol.Notification) {
-	switch {
-	case ntf.Type == protocol.Action_TASK_START:
-		c.handleActionTaskStart(stream, ntf)
-
-	case ntf.Type == protocol.Action_TASK_STOP:
-		c.handleActionTaskStop(stream, ntf)
-
-	case ntf.Type == protocol.Action_CHANGE_CONFIG:
-		c.handleActionChangeConfig(stream, ntf)
-
-	case ntf.Type == protocol.Action_ENABLE_INTERCEPTION:
-		c.handleActionEnableInterception(stream, ntf)
-
-	case ntf.Type == protocol.Action_DISABLE_INTERCEPTION:
-		c.handleActionDisableInterception(stream, ntf)
-
-	case ntf.Type == protocol.Action_RELOAD_FW_RULES:
-		c.handleActionReloadFw(stream, ntf)
-
-	// ENABLE_RULE just replaces the rule on disk
-	case ntf.Type == protocol.Action_ENABLE_RULE:
-		c.handleActionEnableRule(stream, ntf)
-
-	case ntf.Type == protocol.Action_DISABLE_RULE:
-		c.handleActionDisableRule(stream, ntf)
-
-	case ntf.Type == protocol.Action_DELETE_RULE:
-		c.handleActionDeleteRule(stream, ntf)
-
-	// CHANGE_RULE can add() or replace() an existing rule.
-	case ntf.Type == protocol.Action_CHANGE_RULE:
-		c.handleActionChangeRule(stream, ntf)
-	}
 }
 
 func (c *Client) sendNotificationReply(stream protocol.UI_NotificationsClient, nType protocol.Action, nID uint64, data string, err error) error {

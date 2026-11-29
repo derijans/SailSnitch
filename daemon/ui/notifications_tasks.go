@@ -1,17 +1,11 @@
 package ui
 
 import (
-	"fmt"
-
 	"context"
 
-	"sailsnitch/daemon/core"
 	"sailsnitch/daemon/log"
 	"sailsnitch/daemon/tasks"
 	taskBase "sailsnitch/daemon/tasks/base"
-	"sailsnitch/daemon/tasks/nodemonitor"
-	"sailsnitch/daemon/tasks/pidmonitor"
-	"sailsnitch/daemon/tasks/socketsmonitor"
 	"sailsnitch/daemon/ui/protocol"
 )
 
@@ -86,43 +80,4 @@ func (c *Client) monitorTaskEvents(ctx context.Context, taskName string, stream 
 Exit:
 	// task should have already been removed via TASK_STOP
 	log.Debug("[tasks] stop monitoring events %d (%d)", ntfId, ntfType)
-}
-
-func (c *Client) monitorSockets(config interface{}, stream protocol.UI_NotificationsClient, ntf *protocol.Notification) {
-	sockMonTask, err := socketsmonitor.New(socketsmonitor.Name, config, true)
-	sockMonTask.SetID(ntf.Id)
-	if err != nil {
-		c.sendNotificationReply(stream, ntf.Type, ntf.Id, "", err)
-		return
-	}
-	_, err = TaskMgr.AddTask(sockMonTask.Name, sockMonTask)
-	if err != nil {
-		c.sendNotificationReply(stream, ntf.Type, ntf.Id, "", err)
-		return
-	}
-}
-
-func (c *Client) monitorNode(node, interval string, stream protocol.UI_NotificationsClient, ntf *protocol.Notification) {
-	taskName, nodeMonTask := nodemonitor.New(node, interval, true)
-	nodeMonTask.SetID(ntf.Id)
-	_, err := TaskMgr.AddTask(taskName, nodeMonTask)
-	if err != nil {
-		c.sendNotificationReply(stream, ntf.Type, ntf.Id, "", err)
-		return
-	}
-}
-
-func (c *Client) monitorProcessDetails(pid int, interval string, stream protocol.UI_NotificationsClient, ntf *protocol.Notification) {
-	if !core.Exists(fmt.Sprint("/proc/", pid)) {
-		c.sendNotificationReply(stream, ntf.Type, ntf.Id, "", fmt.Errorf("the process is no longer running"))
-		return
-	}
-
-	taskName, pidMonTask := pidmonitor.New(pid, interval, true)
-	pidMonTask.SetID(ntf.Id)
-	_, err := TaskMgr.AddTask(taskName, pidMonTask)
-	if err != nil {
-		c.sendNotificationReply(stream, ntf.Type, ntf.Id, "", err)
-		return
-	}
 }

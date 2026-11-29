@@ -7,12 +7,11 @@
 package protocol
 
 import (
+	protoreflect "google.golang.org/protobuf/reflect/protoreflect"
+	protoimpl "google.golang.org/protobuf/runtime/protoimpl"
 	reflect "reflect"
 	sync "sync"
 	unsafe "unsafe"
-
-	protoreflect "google.golang.org/protobuf/reflect/protoreflect"
-	protoimpl "google.golang.org/protobuf/runtime/protoimpl"
 )
 
 const (
@@ -1149,6 +1148,9 @@ type Connection struct {
 	ProcessEnv       map[string]string      `protobuf:"bytes,12,rep,name=process_env,json=processEnv,proto3" json:"process_env,omitempty" protobuf_key:"bytes,1,opt,name=key" protobuf_val:"bytes,2,opt,name=value"`
 	ProcessChecksums map[string]string      `protobuf:"bytes,13,rep,name=process_checksums,json=processChecksums,proto3" json:"process_checksums,omitempty" protobuf_key:"bytes,1,opt,name=key" protobuf_val:"bytes,2,opt,name=value"`
 	ProcessTree      []*StringInt           `protobuf:"bytes,14,rep,name=process_tree,json=processTree,proto3" json:"process_tree,omitempty"`
+	AppIdentity      string                 `protobuf:"bytes,15,opt,name=app_identity,json=appIdentity,proto3" json:"app_identity,omitempty"`
+	AppVerified      bool                   `protobuf:"varint,16,opt,name=app_verified,json=appVerified,proto3" json:"app_verified,omitempty"`
+	AppPermissions   []string               `protobuf:"bytes,17,rep,name=app_permissions,json=appPermissions,proto3" json:"app_permissions,omitempty"`
 	unknownFields    protoimpl.UnknownFields
 	sizeCache        protoimpl.SizeCache
 }
@@ -1277,6 +1279,27 @@ func (x *Connection) GetProcessChecksums() map[string]string {
 func (x *Connection) GetProcessTree() []*StringInt {
 	if x != nil {
 		return x.ProcessTree
+	}
+	return nil
+}
+
+func (x *Connection) GetAppIdentity() string {
+	if x != nil {
+		return x.AppIdentity
+	}
+	return ""
+}
+
+func (x *Connection) GetAppVerified() bool {
+	if x != nil {
+		return x.AppVerified
+	}
+	return false
+}
+
+func (x *Connection) GetAppPermissions() []string {
+	if x != nil {
+		return x.AppPermissions
 	}
 	return nil
 }
@@ -2338,7 +2361,7 @@ const file_ui_proto_rawDesc = "" +
 	"\x05value\x18\x02 \x01(\tR\x05value:\x028\x01\x1a<\n" +
 	"\x0eChecksumsEntry\x12\x10\n" +
 	"\x03key\x18\x01 \x01(\tR\x03key\x12\x14\n" +
-	"\x05value\x18\x02 \x01(\tR\x05value:\x028\x01\"\xa2\x05\n" +
+	"\x05value\x18\x02 \x01(\tR\x05value:\x028\x01\"\x91\x06\n" +
 	"\n" +
 	"Connection\x12\x1a\n" +
 	"\bprotocol\x18\x01 \x01(\tR\bprotocol\x12\x15\n" +
@@ -2358,7 +2381,10 @@ const file_ui_proto_rawDesc = "" +
 	"\vprocess_env\x18\f \x03(\v2$.protocol.Connection.ProcessEnvEntryR\n" +
 	"processEnv\x12W\n" +
 	"\x11process_checksums\x18\r \x03(\v2*.protocol.Connection.ProcessChecksumsEntryR\x10processChecksums\x126\n" +
-	"\fprocess_tree\x18\x0e \x03(\v2\x13.protocol.StringIntR\vprocessTree\x1a=\n" +
+	"\fprocess_tree\x18\x0e \x03(\v2\x13.protocol.StringIntR\vprocessTree\x12!\n" +
+	"\fapp_identity\x18\x0f \x01(\tR\vappIdentity\x12!\n" +
+	"\fapp_verified\x18\x10 \x01(\bR\vappVerified\x12'\n" +
+	"\x0fapp_permissions\x18\x11 \x03(\tR\x0eappPermissions\x1a=\n" +
 	"\x0fProcessEnvEntry\x12\x10\n" +
 	"\x03key\x18\x01 \x01(\tR\x03key\x12\x14\n" +
 	"\x05value\x18\x02 \x01(\tR\x05value:\x028\x01\x1aC\n" +
