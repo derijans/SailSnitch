@@ -1,0 +1,28 @@
+# Go build output
+/daemon/sailsnitchd
+/tools/probe/nfq-echo/nfq-echo
+*.test
+*.out
+/dist/
+
+# Sailfish SDK (sfdk) build output
+RPMS/
+/app/build*/
+*.rpm
+*.o
+moc_*.cpp
+qrc_*.cpp
+.qmake.stash
+Makefile.Debug
+Makefile.Release
+
+# IDE and editor files
+.idea/
+.vscode/
+*.pro.user
+*.pro.user.*
+CMakeLists.txt.user*
+*.swp
+*~
+.DS_Store
+Thumbs.db
