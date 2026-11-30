@@ -7,6 +7,7 @@ package prompt
 import (
 	"strconv"
 	"strings"
+	"time"
 
 	"sailsnitch/agent/internal/protocol"
 )
@@ -16,6 +17,7 @@ const unknownIdentityPrefix = "unknown:"
 // Question is one pending connection the user has to decide on.
 type Question struct {
 	Token      string
+	Deadline   time.Time
 	Connection *protocol.Connection
 }
 

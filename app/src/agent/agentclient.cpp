@@ -5,6 +5,7 @@
 #include "connections/connectionjson.h"
 #include "rules/rulejson.h"
 
+#include <QDBusError>
 #include <QDBusMessage>
 #include <QDBusPendingCallWatcher>
 
@@ -61,23 +62,23 @@ void AgentClient::recentConnections()
     });
 }
 
-void AgentClient::pendingQuestion(const QString &token)
+void AgentClient::questionDetails(const QString &token)
 {
-    call(QStringLiteral("PendingQuestion"), {token}, [this, token](const QDBusMessage &reply) {
-        const auto connection = ConnectionJson::parseConnection(firstStringArgument(reply));
-        if (!connection) {
+    const auto onReply = [this, token](const QDBusMessage &reply) {
+        const auto details = ConnectionJson::parseQuestionDetails(firstStringArgument(reply));
+        if (!details) {
             reportUnreadableReply();
             return;
         }
-        emit questionReceived(token, ConnectionJson::toVariantMap(*connection));
-    });
+        emit questionReceived(token, *details);
+    };
+    call(QStringLiteral("QuestionDetails"), {token}, onReply, reportingExpiryOf(token));
 }
 
-void AgentClient::answerWith(const QString &token, const QString &action, const QString &duration,
-                             const QString &scope)
+void AgentClient::answerRule(const QString &token, const QString &answerJson)
 {
-    call(QStringLiteral("AnswerWith"), {token, action, duration, scope},
-         [this, token](const QDBusMessage &) { emit questionAnswered(token); });
+    call(QStringLiteral("AnswerRule"), {token, answerJson},
+         [this, token](const QDBusMessage &) { emit questionAnswered(token); }, reportingExpiryOf(token));
 }
 
 void AgentClient::subscribe(const QString &signalName, const char *forwardedSignal)
@@ -91,19 +92,40 @@ void AgentClient::subscribe(const QString &signalName, const char *forwardedSign
 
 void AgentClient::call(const QString &method, const QVariantList &arguments, ReplyHandler onReply)
 {
+    call(method, arguments, std::move(onReply), [this](const QDBusError &error) { reportError(error); });
+}
+
+void AgentClient::call(const QString &method, const QVariantList &arguments, ReplyHandler onReply,
+                       ErrorHandler onError)
+{
     QDBusMessage message = QDBusMessage::createMethodCall(AgentBusAddress::serviceName, AgentBusAddress::objectPath,
                                                           AgentBusAddress::interfaceName, method);
     message.setArguments(arguments);
     auto *watcher = new QDBusPendingCallWatcher(m_bus.asyncCall(message), this);
     connect(watcher, &QDBusPendingCallWatcher::finished, this,
-            [this, onReply = std::move(onReply)](QDBusPendingCallWatcher *finished) {
+            [onReply = std::move(onReply), onError = std::move(onError)](QDBusPendingCallWatcher *finished) {
                 finished->deleteLater();
                 if (finished->isError()) {
-                    emit errorOccurred(AgentErrors::describe(finished->error()));
+                    onError(finished->error());
                     return;
                 }
                 onReply(finished->reply());
             });
+}
+
+void AgentClient::reportError(const QDBusError &error)
+{
+    emit errorOccurred(AgentErrors::describe(error));
+}
+
+AgentClient::ErrorHandler AgentClient::reportingExpiryOf(const QString &token)
+{
+    return [this, token](const QDBusError &error) {
+        reportError(error);
+        if (AgentErrors::isUnknownQuestion(error)) {
+            emit questionExpired(token);
+        }
+    };
 }
 
 void AgentClient::reportUnreadableReply()

@@ -1,6 +1,9 @@
 #include "connectionlogmodel.h"
 
 #include "apps/appnames.h"
+#include "eventhistory.h"
+
+#include <utility>
 
 namespace {
 
@@ -79,14 +82,71 @@ int ConnectionLogModel::count() const
 void ConnectionLogModel::setEvents(const QVector<ConnectionEvent> &events)
 {
     const int previousCount = count();
+    const auto newCount = EventHistory::newEventCount(shownEvents(), events);
+    if (newCount) {
+        insertNewest(events.mid(0, *newCount));
+        matchOldestTo(events);
+    } else {
+        replaceAll(events);
+    }
+    if (count() != previousCount) {
+        emit countChanged();
+    }
+}
+
+QVector<ConnectionEvent> ConnectionLogModel::shownEvents() const
+{
+    QVector<ConnectionEvent> events;
+    events.reserve(m_rows.size());
+    for (const Row &row : m_rows) {
+        events.append(row.event);
+    }
+    return events;
+}
+
+ConnectionLogModel::Row ConnectionLogModel::rowFor(const ConnectionEvent &event) const
+{
+    return {event, m_appNames->displayName(event.connection.appIdentity)};
+}
+
+void ConnectionLogModel::insertNewest(const QVector<ConnectionEvent> &newestFirst)
+{
+    if (newestFirst.isEmpty()) {
+        return;
+    }
+    beginInsertRows(QModelIndex(), 0, newestFirst.size() - 1);
+    QVector<Row> rows;
+    rows.reserve(newestFirst.size() + m_rows.size());
+    for (const ConnectionEvent &event : newestFirst) {
+        rows.append(rowFor(event));
+    }
+    rows += m_rows;
+    m_rows = std::move(rows);
+    endInsertRows();
+}
+
+void ConnectionLogModel::matchOldestTo(const QVector<ConnectionEvent> &events)
+{
+    if (m_rows.size() > events.size()) {
+        beginRemoveRows(QModelIndex(), events.size(), m_rows.size() - 1);
+        m_rows.resize(events.size());
+        endRemoveRows();
+    } else if (m_rows.size() < events.size()) {
+        beginInsertRows(QModelIndex(), m_rows.size(), events.size() - 1);
+        for (int index = m_rows.size(); index < events.size(); ++index) {
+            m_rows.append(rowFor(events.at(index)));
+        }
+        endInsertRows();
+    }
+}
+
+void ConnectionLogModel::replaceAll(const QVector<ConnectionEvent> &events)
+{
     beginResetModel();
     m_rows.clear();
     m_rows.reserve(events.size());
     for (const ConnectionEvent &event : events) {
-        m_rows.append({event, m_appNames->displayName(event.connection.appIdentity)});
+        m_rows.append(rowFor(event));
     }
     endResetModel();
-    if (count() != previousCount) {
-        emit countChanged();
-    }
 }

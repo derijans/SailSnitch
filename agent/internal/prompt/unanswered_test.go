@@ -5,6 +5,7 @@ package prompt
 import (
 	"context"
 	"errors"
+	"reflect"
 	"testing"
 	"time"
 )
@@ -76,13 +77,13 @@ func TestAnsweredQuestionIsAskedAgain(t *testing.T) {
 	broker, _ := brokerWithClock(presenter)
 	broker.timeout = testTimeout
 	first := askAsync(broker, browserTo("jolla.com"))
-	broker.Answer(presenter.next(t).Token, Answer{Action: Deny, Duration: Once, Scope: ThisDestination})
+	broker.Answer(presenter.next(t).Token, QuickDeny)
 	<-first
 
 	second := askAsync(broker, browserTo("jolla.com"))
 
 	broker.Answer(presenter.next(t).Token, QuickAllow)
-	if got := <-second; got.err != nil || got.answer != QuickAllow {
+	if got := <-second; got.err != nil || !reflect.DeepEqual(got.answer, QuickAllow) {
 		t.Fatalf("Ask() after a one-time answer = %+v, %v; want a new prompt answered QuickAllow", got.answer, got.err)
 	}
 }

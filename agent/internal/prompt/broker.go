@@ -69,7 +69,8 @@ func (b *Broker) Ask(ctx context.Context, connection *protocol.Connection) (Answ
 	ctx, cancel := context.WithTimeout(ctx, b.timeout)
 	defer cancel()
 
-	pending, isNew, err := b.pendingFor(connection)
+	deadline, _ := ctx.Deadline()
+	pending, isNew, err := b.pendingFor(connection, deadline)
 	if err != nil {
 		return Answer{}, Question{}, err
 	}
@@ -125,12 +126,12 @@ func (b *Broker) Pending(token string) (Question, bool) {
 	return pending.question, true
 }
 
-func (b *Broker) pendingFor(connection *protocol.Connection) (*pendingQuestion, bool, error) {
+func (b *Broker) pendingFor(connection *protocol.Connection, deadline time.Time) (*pendingQuestion, bool, error) {
 	token, err := newToken()
 	if err != nil {
 		return nil, false, err
 	}
-	question := Question{Token: token, Connection: connection}
+	question := Question{Token: token, Deadline: deadline, Connection: connection}
 
 	b.mu.Lock()
 	defer b.mu.Unlock()

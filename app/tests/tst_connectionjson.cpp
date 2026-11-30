@@ -9,10 +9,10 @@ class ConnectionJsonTest : public QObject
 private slots:
     void readsEventWithConnectionAndRule();
     void leavesTimeInvalidWithoutTimestamp();
-    void readsPendingQuestionConnection();
+    void readsQuestionDetails();
     void exposesConnectionToQml();
     void rejectsMalformedEvents();
-    void rejectsListAsQuestion();
+    void rejectsIncompleteQuestionDetails();
 };
 
 void ConnectionJsonTest::readsEventWithConnectionAndRule()
@@ -58,21 +58,33 @@ void ConnectionJsonTest::leavesTimeInvalidWithoutTimestamp()
     QVERIFY(!events.first().time.isValid());
 }
 
-void ConnectionJsonTest::readsPendingQuestionConnection()
+void ConnectionJsonTest::readsQuestionDetails()
 {
-    const auto parsed = ConnectionJson::parseConnection(R"({
-        "protocol": "tcp",
-        "dstIp": "2606:2800:21f:cb07:6820:80da:af6b:8b2c",
-        "dstPort": 80,
-        "appIdentity": "app:sailfish-browser",
-        "appVerified": true
+    const auto parsed = ConnectionJson::parseQuestionDetails(R"({
+        "connection": {
+            "protocol": "tcp",
+            "dstIp": "2606:2800:21f:cb07:6820:80da:af6b:8b2c",
+            "dstPort": 80,
+            "userId": 100000,
+            "processId": 777,
+            "processArgs": ["/usr/bin/sailfish-browser", "--private"],
+            "processChecksums": {"process.hash.md5": "0123abcd"},
+            "appIdentity": "app:sailfish-browser",
+            "appVerified": true
+        },
+        "deadlineUnixMs": 1764500100000
     })");
 
     QVERIFY(parsed.has_value());
-    const Connection connection = parsed.value_or(Connection());
+    const QuestionDetails details = parsed.value_or(QuestionDetails());
+    QCOMPARE(details.deadline.toMSecsSinceEpoch(), Q_INT64_C(1764500100000));
+    const Connection &connection = details.connection;
     QVERIFY(connection.destinationHost.isEmpty());
     QCOMPARE(connection.destinationIp, QStringLiteral("2606:2800:21f:cb07:6820:80da:af6b:8b2c"));
     QCOMPARE(connection.destinationPort, 80U);
+    QCOMPARE(connection.userId, 100000U);
+    QCOMPARE(connection.processArgs, (QStringList{QStringLiteral("/usr/bin/sailfish-browser"), QStringLiteral("--private")}));
+    QVERIFY(connection.hasChecksum);
     QVERIFY(connection.appVerified);
 }
 
@@ -97,9 +109,11 @@ void ConnectionJsonTest::rejectsMalformedEvents()
     QVERIFY(!ConnectionJson::parseEvents("not json").has_value());
 }
 
-void ConnectionJsonTest::rejectsListAsQuestion()
+void ConnectionJsonTest::rejectsIncompleteQuestionDetails()
 {
-    QVERIFY(!ConnectionJson::parseConnection("[]").has_value());
+    QVERIFY(!ConnectionJson::parseQuestionDetails("[]").has_value());
+    QVERIFY(!ConnectionJson::parseQuestionDetails(R"({"connection": {"protocol": "tcp"}})").has_value());
+    QVERIFY(!ConnectionJson::parseQuestionDetails(R"({"deadlineUnixMs": 1})").has_value());
 }
 
 QTEST_GUILESS_MAIN(ConnectionJsonTest)

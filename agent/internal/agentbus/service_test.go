@@ -3,6 +3,7 @@
 package agentbus
 
 import (
+	"reflect"
 	"testing"
 
 	"github.com/godbus/dbus/v5"
@@ -41,7 +42,7 @@ func TestNotificationButtonsGiveQuickAnswers(t *testing.T) {
 	if err := service.Answer("t1", "allow"); err != nil {
 		t.Fatalf("Answer(allow) = %v", err)
 	}
-	if len(broker.answered) != 1 || broker.answered[0] != prompt.QuickAllow {
+	if len(broker.answered) != 1 || !reflect.DeepEqual(broker.answered[0], prompt.QuickAllow) {
 		t.Fatalf("answers = %+v, want QuickAllow", broker.answered)
 	}
 }

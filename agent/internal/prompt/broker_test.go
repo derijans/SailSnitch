@@ -5,6 +5,7 @@ package prompt
 import (
 	"context"
 	"errors"
+	"reflect"
 	"sync/atomic"
 	"testing"
 	"time"
@@ -70,7 +71,7 @@ func TestAnswerByTokenResolvesTheQuestion(t *testing.T) {
 	if !broker.Answer(question.Token, QuickAllow) {
 		t.Fatal("Answer() rejected the token of the presented question")
 	}
-	if got := <-result; got.err != nil || got.answer != QuickAllow {
+	if got := <-result; got.err != nil || !reflect.DeepEqual(got.answer, QuickAllow) {
 		t.Fatalf("Ask() = %+v, %v; want QuickAllow", got.answer, got.err)
 	}
 	if presenter.withdrawn.Load() != 1 {
@@ -117,7 +118,7 @@ func TestIdenticalQuestionsShareOnePrompt(t *testing.T) {
 	broker.Answer(question.Token, QuickAllow)
 
 	for _, result := range []<-chan askResult{first, second} {
-		if got := <-result; got.err != nil || got.answer != QuickAllow {
+		if got := <-result; got.err != nil || !reflect.DeepEqual(got.answer, QuickAllow) {
 			t.Fatalf("coalesced Ask() = %+v, %v; want QuickAllow", got.answer, got.err)
 		}
 	}
@@ -142,7 +143,7 @@ func TestAppHasOnlyOneOpenPrompt(t *testing.T) {
 	broker.Answer(first.Token, QuickAllow)
 	queued := presenter.next(t)
 	broker.Answer(queued.Token, QuickDeny)
-	if got := <-second; got.answer != QuickDeny {
+	if got := <-second; !reflect.DeepEqual(got.answer, QuickDeny) {
 		t.Fatalf("queued Ask() = %+v, want QuickDeny", got.answer)
 	}
 }

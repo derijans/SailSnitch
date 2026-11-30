@@ -15,6 +15,7 @@ private slots:
     void describesMissingAgent();
     void describesTimeout();
     void describesOtherBusErrorsWithMessage();
+    void recognizesUnknownQuestionOnlyFromAgent();
 };
 
 namespace {
@@ -92,6 +93,16 @@ void AgentErrorsTest::describesOtherBusErrorsWithMessage()
 
     QCOMPARE(AgentErrors::describe(error),
              QStringLiteral("The call to the SailSnitch agent failed: Rejected send message"));
+}
+
+void AgentErrorsTest::recognizesUnknownQuestionOnlyFromAgent()
+{
+    QVERIFY(AgentErrors::isUnknownQuestion(
+        busError(QStringLiteral("org.sailsnitch.Agent.Error.UnknownQuestion"), QStringLiteral("expired"))));
+    QVERIFY(!AgentErrors::isUnknownQuestion(
+        busError(QStringLiteral("org.sailsnitch.Agent.Error.InvalidAnswer"), QStringLiteral("bad scope"))));
+    QVERIFY(!AgentErrors::isUnknownQuestion(
+        busError(QStringLiteral("org.example.Error.UnknownQuestion"), QStringLiteral("other service"))));
 }
 
 QTEST_GUILESS_MAIN(AgentErrorsTest)

@@ -14,6 +14,15 @@ quint32 unsignedField(const QJsonObject &object, QLatin1String key)
     return value > 0 ? static_cast<quint32>(value) : 0;
 }
 
+QStringList stringList(const QJsonArray &items)
+{
+    QStringList strings;
+    for (const QJsonValue &item : items) {
+        strings.append(item.toString());
+    }
+    return strings;
+}
+
 Connection parseConnectionObject(const QJsonObject &object)
 {
     Connection connection;
@@ -25,6 +34,13 @@ Connection parseConnectionObject(const QJsonObject &object)
     connection.appVerified = object.value(QLatin1String("appVerified")).toBool();
     connection.processPath = object.value(QLatin1String("processPath")).toString();
     connection.processId = unsignedField(object, QLatin1String("processId"));
+    connection.userId = unsignedField(object, QLatin1String("userId"));
+    connection.processArgs = stringList(object.value(QLatin1String("processArgs")).toArray());
+    connection.hasChecksum = !object.value(QLatin1String("processChecksums"))
+                                  .toObject()
+                                  .value(QLatin1String("process.hash.md5"))
+                                  .toString()
+                                  .isEmpty();
     return connection;
 }
 
@@ -51,14 +67,6 @@ ConnectionEvent parseEventObject(const QJsonObject &object)
 
 }
 
-std::optional<Connection> ConnectionJson::parseConnection(const QByteArray &json)
-{
-    const QJsonDocument document = QJsonDocument::fromJson(json);
-    if (!document.isObject()) {
-        return std::nullopt;
-    }
-    return parseConnectionObject(document.object());
-}
 
 std::optional<QVector<ConnectionEvent>> ConnectionJson::parseEvents(const QByteArray &json)
 {
@@ -87,5 +95,20 @@ QVariantMap ConnectionJson::toVariantMap(const Connection &connection)
         {QStringLiteral("appVerified"), connection.appVerified},
         {QStringLiteral("processPath"), connection.processPath},
         {QStringLiteral("processId"), connection.processId},
+        {QStringLiteral("userId"), connection.userId},
+        {QStringLiteral("commandLine"), connection.processArgs.join(QLatin1Char(' '))},
     };
+}
+
+std::optional<QuestionDetails> ConnectionJson::parseQuestionDetails(const QByteArray &json)
+{
+    const QJsonDocument document = QJsonDocument::fromJson(json);
+    const QJsonObject object = document.object();
+    const QJsonValue connection = object.value(QLatin1String("connection"));
+    const QJsonValue deadline = object.value(QLatin1String("deadlineUnixMs"));
+    if (!document.isObject() || !connection.isObject() || !deadline.isDouble()) {
+        return std::nullopt;
+    }
+    return QuestionDetails{parseConnectionObject(connection.toObject()),
+                           QDateTime::fromMSecsSinceEpoch(static_cast<qint64>(deadline.toDouble()))};
 }

@@ -10,6 +10,7 @@ import (
 	"time"
 
 	"sailsnitch/agent/internal/protocol"
+	"sailsnitch/agent/internal/ruleduration"
 )
 
 // Action is the verdict for matching connections.
@@ -18,55 +19,56 @@ type Action string
 // Duration is how long a rule lives.
 type Duration string
 
-// Scope is which destinations a rule covers.
-type Scope string
-
-// Actions, durations and scopes known to the daemon rule engine.
+// Actions and durations known to the daemon rule engine.
 const (
-	Allow Action = "allow"
-	Deny  Action = "deny"
+	Allow  Action = "allow"
+	Deny   Action = "deny"
+	Reject Action = "reject"
 
 	Once         Duration = "once"
 	UntilRestart Duration = "until restart"
 	Always       Duration = "always"
+)
 
-	ThisDestination Scope = "destination"
-	AnyDestination  Scope = "any"
+// Scopes of the short answer from AnswerWith.
+const (
+	scopeThisDestination = "destination"
+	scopeAnyDestination  = "any"
 )
 
 const (
-	operandAppIdentity = "app.identity"
-	operandDestHost    = "dest.host"
-	operandDestIP      = "dest.ip"
-	operandList        = "list"
-	typeSimple         = "simple"
-	typeList           = "list"
 	maxRuleNameLength  = 128
 	ruleNameHashLength = 12
 )
 
-// Answer is the user's decision on a question.
+// Answer is the user's decision on a question: the verdict, how long it
+// lasts, and which connections the resulting rule covers.
 type Answer struct {
-	Action   Action
-	Duration Duration
-	Scope    Scope
+	Action    Action
+	Duration  Duration
+	Target    Target
+	Domain    string
+	AlsoMatch []Field
 }
 
 // Quick answers offered as notification buttons.
 var (
-	QuickAllow = Answer{Action: Allow, Duration: Always, Scope: ThisDestination}
-	QuickDeny  = Answer{Action: Deny, Duration: Always, Scope: ThisDestination}
+	QuickAllow = Answer{Action: Allow, Duration: Once, Target: TargetApp}
+	QuickDeny  = Answer{Action: Deny, Duration: Once, Target: TargetApp}
 )
 
-// ParseAnswer validates an answer received over D-Bus.
+// ParseAnswer validates a short answer received over D-Bus: the asking app
+// for this destination or for any destination.
 func ParseAnswer(action, duration, scope string) (Answer, error) {
-	answer := Answer{Action: Action(action), Duration: Duration(duration), Scope: Scope(scope)}
+	answer := Answer{Action: Action(action), Duration: Duration(duration), Target: TargetApp}
 	switch {
 	case answer.Action != Allow && answer.Action != Deny:
 		return Answer{}, fmt.Errorf("unknown action %q", action)
-	case answer.Duration != Once && answer.Duration != UntilRestart && answer.Duration != Always:
+	case !answer.Duration.isKnown():
 		return Answer{}, fmt.Errorf("unknown duration %q", duration)
-	case answer.Scope != ThisDestination && answer.Scope != AnyDestination:
+	case scope == scopeThisDestination:
+		answer.AlsoMatch = []Field{fieldDestination}
+	case scope != scopeAnyDestination:
 		return Answer{}, fmt.Errorf("unknown scope %q", scope)
 	}
 	return answer, nil
@@ -79,41 +81,55 @@ func (a Answer) Rule(question Question) *protocol.Rule {
 	if !question.HasKnownApp() {
 		duration = Once
 	}
+	matches := a.matches(question)
 	return &protocol.Rule{
 		Created:  time.Now().Unix(),
-		Name:     ruleName(a.Action, duration, question, a.Scope),
+		Name:     ruleName(a.Action, duration, matches),
 		Enabled:  true,
 		Action:   string(a.Action),
 		Duration: string(duration),
-		Operator: a.operator(question),
+		Operator: combined(matches),
 	}
 }
 
-func (a Answer) operator(question Question) *protocol.Operator {
-	appMatch := &protocol.Operator{Type: typeSimple, Operand: operandAppIdentity, Data: question.App(), Sensitive: true}
-	if a.Scope == AnyDestination {
-		return appMatch
+func (a Answer) matches(question Question) []match {
+	var matches []match
+	if a.Target == TargetCommand && question.Connection.GetAppVerified() {
+		matches = append(matches, targetMatch(TargetApp, "", question))
 	}
-	return &protocol.Operator{
-		Type:    typeList,
-		Operand: operandList,
-		List:    []*protocol.Operator{appMatch, destinationMatch(question)},
+	matches = append(matches, targetMatch(a.Target, a.Domain, question))
+	for _, field := range a.AlsoMatch {
+		matches = append(matches, fieldMatch(field, question))
 	}
+	return matches
 }
 
-func destinationMatch(question Question) *protocol.Operator {
-	if host := question.Connection.GetDstHost(); host != "" {
-		return &protocol.Operator{Type: typeSimple, Operand: operandDestHost, Data: host}
+func (a Answer) narrowsToProcess() bool {
+	if a.Target == TargetProcess {
+		return true
 	}
-	return &protocol.Operator{Type: typeSimple, Operand: operandDestIP, Data: question.Connection.GetDstIp()}
+	for _, field := range a.AlsoMatch {
+		if field == FieldProcess {
+			return true
+		}
+	}
+	return false
 }
 
-func ruleName(action Action, duration Duration, question Question, scope Scope) string {
-	destination := "any"
-	if scope == ThisDestination {
-		destination = question.Destination()
+func (d Duration) isKnown() bool {
+	return d == Once || d == UntilRestart || d == Always || ruleduration.IsChoice(string(d))
+}
+
+func (d Duration) outlivesProcess() bool {
+	return d == UntilRestart || d == Always
+}
+
+func ruleName(action Action, duration Duration, matches []match) string {
+	parts := []string{string(action), string(duration)}
+	for _, match := range matches {
+		parts = append(parts, match.namePart)
 	}
-	name := sanitizeRuleName(strings.Join([]string{string(action), string(duration), question.App(), destination}, "-"))
+	name := sanitizeRuleName(strings.Join(parts, "-"))
 	if len(name) <= maxRuleNameLength {
 		return name
 	}

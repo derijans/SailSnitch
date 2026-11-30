@@ -5,6 +5,8 @@
 #include <QAbstractListModel>
 #include <QVector>
 
+#include <optional>
+
 class AppNames;
 
 class RuleListModel : public QAbstractListModel
@@ -22,6 +24,7 @@ public:
         AppIdentityRole,
         AppNameRole,
         DestinationRole,
+        ExpiresAtRole,
     };
     Q_ENUM(Role)
 
@@ -32,6 +35,7 @@ public:
     [[nodiscard]] QHash<int, QByteArray> roleNames() const override;
 
     [[nodiscard]] int count() const;
+    [[nodiscard]] std::optional<Rule> find(const QString &name) const;
     void setRules(const QVector<Rule> &rules);
 
 signals:
@@ -42,6 +46,11 @@ private:
         Rule rule;
         QString appName;
     };
+
+    [[nodiscard]] Row rowFor(const Rule &rule) const;
+    [[nodiscard]] int rowOf(const QString &name) const;
+    void removeRowsMissingFrom(const QVector<Rule> &rules);
+    void updateOrAppend(const Rule &rule);
 
     AppNames *m_appNames;
     QVector<Row> m_rows;

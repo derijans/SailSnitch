@@ -11,7 +11,7 @@ class QByteArray;
 
 namespace ConnectionJson {
 
-std::optional<Connection> parseConnection(const QByteArray &json);
+std::optional<QuestionDetails> parseQuestionDetails(const QByteArray &json);
 std::optional<QVector<ConnectionEvent>> parseEvents(const QByteArray &json);
 QVariantMap toVariantMap(const Connection &connection);
 

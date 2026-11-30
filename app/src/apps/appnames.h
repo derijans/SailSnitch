@@ -1,9 +1,9 @@
 #pragma once
 
+#include "applicationsdirectory.h"
+
 #include <QHash>
 #include <QString>
-
-#include <optional>
 
 class AppNames
 {
@@ -14,8 +14,8 @@ public:
 
 private:
     [[nodiscard]] QString resolve(const QString &identity) const;
-    [[nodiscard]] std::optional<QString> desktopName(const QString &desktopId) const;
+    [[nodiscard]] QString desktopName(const QString &desktopId) const;
 
-    QString m_applicationsDir;
+    ApplicationsDirectory m_applications;
     QHash<QString, QString> m_resolvedNames;
 };

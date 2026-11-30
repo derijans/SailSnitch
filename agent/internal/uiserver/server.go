@@ -19,7 +19,7 @@ import (
 	"sailsnitch/agent/internal/rules"
 )
 
-const alwaysDuration = "always"
+const onceDuration = "once"
 
 // Asker asks the user about a connection.
 type Asker interface {
@@ -62,7 +62,7 @@ func (s *Server) AskRule(ctx context.Context, connection *protocol.Connection) (
 	}
 	rule := answer.Rule(question)
 	logAnsweredQuestion(ctx, connection, rule)
-	if rule.GetDuration() == alwaysDuration {
+	if rule.GetDuration() != onceDuration {
 		s.rules.Remember(rule)
 	}
 	return rule, nil

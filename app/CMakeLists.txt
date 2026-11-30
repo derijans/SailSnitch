@@ -7,7 +7,7 @@ set(CMAKE_CXX_EXTENSIONS OFF)
 set(CMAKE_AUTOMOC ON)
 set(CMAKE_EXPORT_COMPILE_COMMANDS ON)
 
-find_package(Qt5 5.6 REQUIRED COMPONENTS Core DBus Gui Qml Quick)
+find_package(Qt5 5.6 REQUIRED COMPONENTS Core DBus Gui Network Qml Quick)
 find_package(PkgConfig REQUIRED)
 pkg_search_module(SAILFISHAPP REQUIRED IMPORTED_TARGET sailfishapp)
 

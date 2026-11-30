@@ -37,15 +37,27 @@ void collectMatches(const QJsonObject &topOperator, Rule &rule)
     }
 }
 
+qint64 protojsonInt64(const QJsonValue &value)
+{
+    if (value.isString()) {
+        return value.toString().toLongLong();
+    }
+    return static_cast<qint64>(value.toDouble());
+}
+
 Rule parseRule(const QJsonObject &object)
 {
     Rule rule;
+    rule.created = protojsonInt64(object.value(QLatin1String("created")));
     rule.name = object.value(QLatin1String("name")).toString();
     rule.description = object.value(QLatin1String("description")).toString();
     rule.action = object.value(QLatin1String("action")).toString();
     rule.duration = object.value(QLatin1String("duration")).toString();
     rule.enabled = object.value(QLatin1String("enabled")).toBool();
-    collectMatches(object.value(QLatin1String("operator")).toObject(), rule);
+    rule.precedence = object.value(QLatin1String("precedence")).toBool();
+    rule.nolog = object.value(QLatin1String("nolog")).toBool();
+    rule.ruleOperator = object.value(QLatin1String("operator")).toObject();
+    collectMatches(rule.ruleOperator, rule);
     return rule;
 }
 
@@ -65,4 +77,20 @@ std::optional<QVector<Rule>> RuleJson::parseList(const QByteArray &json)
         }
     }
     return rules;
+}
+
+QByteArray RuleJson::toJson(const Rule &rule)
+{
+    const QJsonObject object{
+        {QStringLiteral("created"), QString::number(rule.created)},
+        {QStringLiteral("name"), rule.name},
+        {QStringLiteral("description"), rule.description},
+        {QStringLiteral("enabled"), rule.enabled},
+        {QStringLiteral("precedence"), rule.precedence},
+        {QStringLiteral("nolog"), rule.nolog},
+        {QStringLiteral("action"), rule.action},
+        {QStringLiteral("duration"), rule.duration},
+        {QStringLiteral("operator"), rule.ruleOperator},
+    };
+    return QJsonDocument(object).toJson(QJsonDocument::Compact);
 }

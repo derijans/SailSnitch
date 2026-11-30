@@ -1,7 +1,12 @@
 import QtQuick 2.0
 import Sailfish.Silica 1.0
+import "../components"
 
 Page {
+    id: page
+
+    readonly property int refreshIntervalMs: 3000
+
     SilicaListView {
         id: connectionList
 
@@ -9,40 +14,17 @@ Page {
         model: backend.connections
 
         header: PageHeader {
-            title: qsTr("Recent connections")
+            title: qsTr("Connections")
         }
 
-        PullDownMenu {
-            MenuItem {
-                text: qsTr("Refresh")
-                onClicked: backend.agent.recentConnections()
-            }
-        }
-
-        delegate: ListItem {
-            contentHeight: Theme.itemSizeMedium
-
-            Column {
-                x: Theme.horizontalPageMargin
-                width: parent.width - 2 * Theme.horizontalPageMargin
-                anchors.verticalCenter: parent.verticalCenter
-
-                Label {
-                    width: parent.width
-                    text: model.appVerified ? model.appName : qsTr("%1 (unverified)").arg(model.appName)
-                    truncationMode: TruncationMode.Fade
-                }
-                Label {
-                    width: parent.width
-                    text: [Format.formatDate(model.time, Formatter.TimeValue),
-                           model.protocol,
-                           model.destination + ":" + model.destinationPort,
-                           model.ruleAction].join(" · ")
-                    font.pixelSize: Theme.fontSizeExtraSmall
-                    color: Theme.secondaryColor
-                    truncationMode: TruncationMode.Fade
-                }
-            }
+        delegate: ConnectionDelegate {
+            appName: model.appName
+            appVerified: model.appVerified
+            time: model.time
+            protocol: model.protocol
+            destination: model.destination
+            destinationPort: model.destinationPort
+            ruleAction: model.ruleAction
         }
 
         ViewPlaceholder {
@@ -53,5 +35,11 @@ Page {
         VerticalScrollDecorator {}
     }
 
-    Component.onCompleted: backend.agent.recentConnections()
+    Timer {
+        interval: page.refreshIntervalMs
+        repeat: true
+        triggeredOnStart: true
+        running: page.status === PageStatus.Active && Qt.application.state === Qt.ApplicationActive
+        onTriggered: backend.agent.recentConnections()
+    }
 }

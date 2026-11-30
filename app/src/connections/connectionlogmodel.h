@@ -45,6 +45,12 @@ private:
         QString appName;
     };
 
+    [[nodiscard]] QVector<ConnectionEvent> shownEvents() const;
+    [[nodiscard]] Row rowFor(const ConnectionEvent &event) const;
+    void insertNewest(const QVector<ConnectionEvent> &newestFirst);
+    void matchOldestTo(const QVector<ConnectionEvent> &events);
+    void replaceAll(const QVector<ConnectionEvent> &events);
+
     AppNames *m_appNames;
     QVector<Row> m_rows;
 };

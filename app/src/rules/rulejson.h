@@ -2,14 +2,14 @@
 
 #include "rule.h"
 
+#include <QByteArray>
 #include <QVector>
 
 #include <optional>
 
-class QByteArray;
-
 namespace RuleJson {
 
 std::optional<QVector<Rule>> parseList(const QByteArray &json);
+QByteArray toJson(const Rule &rule);
 
 }

@@ -4,29 +4,63 @@ add_library(sailsnitch-backend STATIC
     agent/agentclient.h
     agent/agenterrors.cpp
     agent/agenterrors.h
+    apps/appicons.cpp
+    apps/appicons.h
+    apps/appidentity.cpp
+    apps/appidentity.h
+    apps/applicationsdirectory.cpp
+    apps/applicationsdirectory.h
     apps/appnames.cpp
     apps/appnames.h
     apps/desktopentry.cpp
     apps/desktopentry.h
+    apps/filenames.cpp
+    apps/filenames.h
     connections/connection.h
     connections/connectionjson.cpp
     connections/connectionjson.h
     connections/connectionlogmodel.cpp
     connections/connectionlogmodel.h
+    connections/eventhistory.cpp
+    connections/eventhistory.h
+    questions/answerjsonwriter.cpp
+    questions/answerjsonwriter.h
+    questions/promptchoices.cpp
+    questions/promptchoices.h
+    questions/promptfields.cpp
+    questions/promptfields.h
+    questions/prompttargets.cpp
+    questions/prompttargets.h
+    questions/questionqueue.cpp
+    questions/questionqueue.h
     rules/rule.h
+    rules/operatorsummary.cpp
+    rules/operatorsummary.h
+    rules/ruleappstate.cpp
+    rules/ruleappstate.h
+    rules/ruleduration.cpp
+    rules/ruleduration.h
+    rules/ruleeditor.cpp
+    rules/ruleeditor.h
     rules/rulefiltermodel.cpp
     rules/rulefiltermodel.h
     rules/rulejson.cpp
     rules/rulejson.h
     rules/rulelistmodel.cpp
     rules/rulelistmodel.h
+    rules/rulematch.cpp
+    rules/rulematch.h
+    rules/rulematchcheck.cpp
+    rules/rulematchcheck.h
     service/appservice.cpp
     service/appservice.h
+    terms/ruleterms.cpp
+    terms/ruleterms.h
     backend.cpp
     backend.h
 )
 target_include_directories(sailsnitch-backend PUBLIC ${CMAKE_CURRENT_SOURCE_DIR})
-target_link_libraries(sailsnitch-backend PUBLIC Qt5::Core Qt5::DBus)
+target_link_libraries(sailsnitch-backend PUBLIC Qt5::Core Qt5::DBus Qt5::Network)
 target_compile_definitions(sailsnitch-backend PUBLIC
     QT_NO_CAST_FROM_ASCII
     QT_NO_CAST_TO_ASCII

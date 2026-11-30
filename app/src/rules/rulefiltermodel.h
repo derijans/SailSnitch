@@ -10,6 +10,8 @@ class RuleFilterModel : public QSortFilterProxyModel
 public:
     explicit RuleFilterModel(QObject *parent = nullptr);
 
+    void setSourceModel(QAbstractItemModel *sourceModel) override;
+
     [[nodiscard]] QString searchText() const;
     void setSearchText(const QString &searchText);
 
@@ -18,6 +20,7 @@ signals:
 
 protected:
     [[nodiscard]] bool filterAcceptsRow(int sourceRow, const QModelIndex &sourceParent) const override;
+    [[nodiscard]] bool lessThan(const QModelIndex &left, const QModelIndex &right) const override;
 
 private:
     QString m_searchText;

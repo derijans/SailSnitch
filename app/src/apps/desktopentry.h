@@ -2,12 +2,11 @@
 
 #include <QString>
 
-#include <optional>
-
 class QIODevice;
 
-namespace DesktopEntry {
+struct DesktopEntry {
+    QString name;
+    QString icon;
 
-std::optional<QString> readName(QIODevice &desktopFile);
-
-}
+    static DesktopEntry read(QIODevice &desktopFile);
+};

@@ -15,13 +15,15 @@ struct AgentErrorText {
     bool showsDetail;
 };
 
+constexpr const char *unknownQuestionReason = "UnknownQuestion";
+
 constexpr std::array agentErrorTexts{
     AgentErrorText{"RuleRejected", QT_TRANSLATE_NOOP("AgentErrors", "The firewall rejected the rule: %1"), true},
     AgentErrorText{"DaemonUnavailable",
                    QT_TRANSLATE_NOOP("AgentErrors", "The firewall service is not reachable. Try again later."), false},
     AgentErrorText{"InvalidRule", QT_TRANSLATE_NOOP("AgentErrors", "The rule is not valid: %1"), true},
     AgentErrorText{"InvalidAnswer", QT_TRANSLATE_NOOP("AgentErrors", "The answer is not valid: %1"), true},
-    AgentErrorText{"UnknownQuestion", QT_TRANSLATE_NOOP("AgentErrors", "This question is no longer open."), false},
+    AgentErrorText{unknownQuestionReason, QT_TRANSLATE_NOOP("AgentErrors", "This question is no longer open."), false},
     AgentErrorText{"Internal", QT_TRANSLATE_NOOP("AgentErrors", "The SailSnitch agent failed: %1"), true},
 };
 
@@ -76,4 +78,9 @@ QString describeBusError(const QDBusError &error)
 QString AgentErrors::describe(const QDBusError &error)
 {
     return error.name().startsWith(agentErrorPrefix()) ? describeAgentError(error) : describeBusError(error);
+}
+
+bool AgentErrors::isUnknownQuestion(const QDBusError &error)
+{
+    return error.name() == agentErrorPrefix() + QLatin1String(unknownQuestionReason);
 }

@@ -15,6 +15,7 @@ import (
 // Store is the rule list the UI shows and edits.
 type Store struct {
 	daemon  *daemonLink
+	clock   expiryClock
 	changed func()
 
 	mu    sync.Mutex
@@ -26,6 +27,7 @@ type Store struct {
 func NewStore(changed func(), replyTimeout time.Duration) *Store {
 	return &Store{
 		daemon:  newDaemonLink(replyTimeout),
+		clock:   systemClock(),
 		changed: changed,
 		rules:   make(map[string]*protocol.Rule),
 	}
@@ -50,6 +52,9 @@ func (s *Store) ReplaceAll(rules []*protocol.Rule) {
 		s.rules[rule.GetName()] = rule
 	}
 	s.mu.Unlock()
+	for _, rule := range rules {
+		s.scheduleExpiry(rule)
+	}
 	s.changed()
 }
 
@@ -58,6 +63,7 @@ func (s *Store) Remember(rule *protocol.Rule) {
 	s.mu.Lock()
 	s.rules[rule.GetName()] = rule
 	s.mu.Unlock()
+	s.scheduleExpiry(rule)
 	s.changed()
 }
 
@@ -75,6 +81,7 @@ func (s *Store) List() []*protocol.Rule {
 
 // Set adds or replaces a rule in the daemon.
 func (s *Store) Set(rule *protocol.Rule) error {
+	s.startLifetime(rule)
 	if err := s.daemon.request(protocol.Action_CHANGE_RULE, rule); err != nil {
 		return err
 	}

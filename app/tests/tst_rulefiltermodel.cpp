@@ -20,6 +20,9 @@ private slots:
     void hidesEverythingWithoutMatch();
     void ignoresSurroundingWhitespace();
     void restoresAllRulesWhenSearchIsCleared();
+    void groupsRulesByAppWithAnyAppRulesLast();
+    void ordersAppGroupsIgnoringCase();
+    void keepsSortOrderAfterReload();
 
 private:
     [[nodiscard]] QStringList visibleNames() const;
@@ -122,6 +125,47 @@ void RuleFilterModelTest::restoresAllRulesWhenSearchIsCleared()
     m_filter->setSearchText(QString());
 
     QCOMPARE(m_filter->rowCount(), 3);
+}
+
+void RuleFilterModelTest::groupsRulesByAppWithAnyAppRulesLast()
+{
+    m_rules->setRules({
+        makeRule(QStringLiteral("000-allow-localhost"), QString(), QStringLiteral("127.0.0.1")),
+        makeRule(QStringLiteral("deny-tracker"), QStringLiteral("app:sailfish-browser"), QStringLiteral("plausible.io")),
+        makeRule(QStringLiteral("allow-curl"), QStringLiteral("exe:/usr/bin/curl"), QStringLiteral("example.org")),
+        makeRule(QStringLiteral("allow-jolla"), QStringLiteral("app:sailfish-browser"), QStringLiteral("jolla.com")),
+    });
+
+    QCOMPARE(visibleNames(), (QStringList{
+                                 QStringLiteral("allow-curl"),
+                                 QStringLiteral("allow-jolla"),
+                                 QStringLiteral("deny-tracker"),
+                                 QStringLiteral("000-allow-localhost"),
+                             }));
+}
+
+void RuleFilterModelTest::ordersAppGroupsIgnoringCase()
+{
+    m_rules->setRules({
+        makeRule(QStringLiteral("zeta-rule"), QStringLiteral("exe:/usr/bin/Zeta"), QString()),
+        makeRule(QStringLiteral("alpha-rule"), QStringLiteral("exe:/usr/bin/alpha"), QString()),
+    });
+
+    QCOMPARE(visibleNames(), (QStringList{QStringLiteral("alpha-rule"), QStringLiteral("zeta-rule")}));
+}
+
+void RuleFilterModelTest::keepsSortOrderAfterReload()
+{
+    m_rules->setRules({
+        makeRule(QStringLiteral("b-rule"), QStringLiteral("exe:/usr/bin/b"), QString()),
+        makeRule(QStringLiteral("a-rule"), QStringLiteral("exe:/usr/bin/a"), QString()),
+    });
+    m_rules->setRules({
+        makeRule(QStringLiteral("d-rule"), QStringLiteral("exe:/usr/bin/d"), QString()),
+        makeRule(QStringLiteral("c-rule"), QStringLiteral("exe:/usr/bin/c"), QString()),
+    });
+
+    QCOMPARE(visibleNames(), (QStringList{QStringLiteral("c-rule"), QStringLiteral("d-rule")}));
 }
 
 QTEST_GUILESS_MAIN(RuleFilterModelTest)
