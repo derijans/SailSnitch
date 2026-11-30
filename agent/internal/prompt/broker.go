@@ -7,6 +7,7 @@ import (
 	"crypto/rand"
 	"encoding/hex"
 	"errors"
+	"fmt"
 	"sync"
 	"time"
 
@@ -18,16 +19,22 @@ const tokenBytes = 16
 // ErrUnanswered is returned when no answer arrives before the prompt timeout.
 var ErrUnanswered = errors.New("question was not answered in time")
 
+// ErrRecentlyUnanswered is returned without a prompt while the same
+// question is in its quiet period after going unanswered.
+var ErrRecentlyUnanswered = fmt.Errorf("%w: the same question went unanswered moments ago", ErrUnanswered)
+
 // Presenter shows a question to the user until the returned function is called.
 type Presenter interface {
 	Present(question Question) (withdraw func(), err error)
 }
 
 // Broker asks the user one question per app at a time. Identical pending
-// questions share one prompt. Each answer token works once.
+// questions share one prompt. Each answer token works once. A question that
+// went unanswered is not asked again during its quiet period.
 type Broker struct {
-	presenter Presenter
-	timeout   time.Duration
+	presenter  Presenter
+	timeout    time.Duration
+	unanswered *unansweredQuestions
 
 	mu       sync.Mutex
 	byKey    map[string]*pendingQuestion
@@ -41,19 +48,24 @@ type pendingQuestion struct {
 	answer   Answer
 }
 
-// NewBroker returns a broker that waits at most timeout for each answer.
-func NewBroker(presenter Presenter, timeout time.Duration) *Broker {
+// NewBroker returns a broker that waits at most timeout for each answer and
+// keeps an unanswered question quiet for quietPeriod.
+func NewBroker(presenter Presenter, timeout, quietPeriod time.Duration) *Broker {
 	return &Broker{
-		presenter: presenter,
-		timeout:   timeout,
-		byKey:     make(map[string]*pendingQuestion),
-		byToken:   make(map[string]*pendingQuestion),
-		appTurns:  make(map[string]chan struct{}),
+		presenter:  presenter,
+		timeout:    timeout,
+		unanswered: newUnansweredQuestions(quietPeriod),
+		byKey:      make(map[string]*pendingQuestion),
+		byToken:    make(map[string]*pendingQuestion),
+		appTurns:   make(map[string]chan struct{}),
 	}
 }
 
 // Ask presents the connection to the user and waits for the answer.
 func (b *Broker) Ask(ctx context.Context, connection *protocol.Connection) (Answer, Question, error) {
+	if unasked := (Question{Connection: connection}); b.unanswered.askedRecently(unasked.coalescingKey()) {
+		return Answer{}, unasked, ErrRecentlyUnanswered
+	}
 	ctx, cancel := context.WithTimeout(ctx, b.timeout)
 	defer cancel()
 
@@ -81,6 +93,9 @@ func (b *Broker) Ask(ctx context.Context, connection *protocol.Connection) (Answ
 	}
 	defer withdraw()
 	answer, err := awaitAnswer(ctx, pending)
+	if errors.Is(err, ErrUnanswered) {
+		b.unanswered.remember(pending.question.coalescingKey())
+	}
 	return answer, pending.question, err
 }
 

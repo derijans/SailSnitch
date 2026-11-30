@@ -29,17 +29,23 @@ import (
 	"sailsnitch/agent/internal/uiserver"
 )
 
-const daemonUID = 0
+const (
+	daemonUID           = 0
+	daemonReplyTimeout  = 5 * time.Second
+	recentEventCapacity = 250
+)
 
 type options struct {
 	socketPath    string
 	promptTimeout time.Duration
+	quietPeriod   time.Duration
 }
 
 func main() {
 	var opts options
 	flag.StringVar(&opts.socketPath, "socket", "/run/sailsnitch/ui.sock", "UI socket the daemon connects to")
 	flag.DurationVar(&opts.promptTimeout, "prompt-timeout", 30*time.Second, "how long a prompt waits before the daemon default action applies")
+	flag.DurationVar(&opts.quietPeriod, "unanswered-quiet-period", 30*time.Second, "how long an unanswered question gets the default action without a new prompt")
 	flag.Parse()
 
 	if err := run(opts); err != nil {
@@ -59,10 +65,10 @@ func run(opts options) error {
 	defer bus.Close()
 
 	signals := agentbus.NewSignals(bus)
-	store := rules.NewStore(signals.RulesChanged)
-	events := &recent.Events{}
+	store := rules.NewStore(signals.RulesChanged, daemonReplyTimeout)
+	events := recent.NewEvents(recentEventCapacity)
 	notifier := nemo.NewNotifier(bus, agentbus.Target(), desktop.NewNames(), opts.promptTimeout)
-	broker := prompt.NewBroker(prompt.Presenters{notifier, signals}, opts.promptTimeout)
+	broker := prompt.NewBroker(prompt.Presenters{notifier, signals}, opts.promptTimeout, opts.quietPeriod)
 	if err := agentbus.Export(bus, broker, store, events, signals); err != nil {
 		return fmt.Errorf("export %s: %w", agentbus.ServiceName, err)
 	}

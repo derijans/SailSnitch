@@ -11,9 +11,9 @@ import (
 )
 
 const (
-	firstSessionUID      = 100000
-	firstAndroidUID      = 500000
-	unixSocketNetwork    = "unix"
+	firstSessionUID   = 100000
+	firstAndroidUID   = 500000
+	unixSocketNetwork = "unix"
 )
 
 func dialSessionAgent(ctx context.Context, network, address string) (net.Conn, error) {

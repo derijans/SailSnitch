@@ -116,7 +116,7 @@ func (s *Service) SetRule(ruleJSON string) *dbus.Error {
 		return busError("InvalidRule", err)
 	}
 	if err := s.rules.Set(&rule); err != nil {
-		return busError("DaemonUnavailable", err)
+		return ruleChangeError(err)
 	}
 	return nil
 }
@@ -124,7 +124,7 @@ func (s *Service) SetRule(ruleJSON string) *dbus.Error {
 // DeleteRule removes the named rule.
 func (s *Service) DeleteRule(name string) *dbus.Error {
 	if err := s.rules.Delete(name); err != nil {
-		return busError("DaemonUnavailable", err)
+		return ruleChangeError(err)
 	}
 	return nil
 }
@@ -167,4 +167,11 @@ func marshalList[T proto.Message](messages []T) (string, *dbus.Error) {
 
 func busError(name string, err error) *dbus.Error {
 	return dbus.NewError(errorNamePrefix+name, []any{err.Error()})
+}
+
+func ruleChangeError(err error) *dbus.Error {
+	if errors.Is(err, rules.ErrDaemonRejected) {
+		return busError("RuleRejected", err)
+	}
+	return busError("DaemonUnavailable", err)
 }

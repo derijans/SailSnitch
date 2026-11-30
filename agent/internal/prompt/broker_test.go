@@ -12,7 +12,10 @@ import (
 	"sailsnitch/agent/internal/protocol"
 )
 
-const testTimeout = 2 * time.Second
+const (
+	testTimeout   = 2 * time.Second
+	noQuietPeriod = 0
+)
 
 type recordingPresenter struct {
 	presented chan Question
@@ -59,7 +62,7 @@ func browserTo(host string) *protocol.Connection {
 
 func TestAnswerByTokenResolvesTheQuestion(t *testing.T) {
 	presenter := newRecordingPresenter()
-	broker := NewBroker(presenter, testTimeout)
+	broker := NewBroker(presenter, testTimeout, noQuietPeriod)
 
 	result := askAsync(broker, browserTo("jolla.com"))
 	question := presenter.next(t)
@@ -77,7 +80,7 @@ func TestAnswerByTokenResolvesTheQuestion(t *testing.T) {
 
 func TestTokenWorksOnlyOnce(t *testing.T) {
 	presenter := newRecordingPresenter()
-	broker := NewBroker(presenter, testTimeout)
+	broker := NewBroker(presenter, testTimeout, noQuietPeriod)
 	result := askAsync(broker, browserTo("jolla.com"))
 	question := presenter.next(t)
 
@@ -91,7 +94,7 @@ func TestTokenWorksOnlyOnce(t *testing.T) {
 
 func TestUnansweredQuestionTimesOut(t *testing.T) {
 	presenter := newRecordingPresenter()
-	broker := NewBroker(presenter, 50*time.Millisecond)
+	broker := NewBroker(presenter, 50*time.Millisecond, noQuietPeriod)
 
 	_, _, err := broker.Ask(context.Background(), browserTo("jolla.com"))
 
@@ -105,7 +108,7 @@ func TestUnansweredQuestionTimesOut(t *testing.T) {
 
 func TestIdenticalQuestionsShareOnePrompt(t *testing.T) {
 	presenter := newRecordingPresenter()
-	broker := NewBroker(presenter, testTimeout)
+	broker := NewBroker(presenter, testTimeout, noQuietPeriod)
 
 	first := askAsync(broker, browserTo("jolla.com"))
 	question := presenter.next(t)
@@ -125,7 +128,7 @@ func TestIdenticalQuestionsShareOnePrompt(t *testing.T) {
 
 func TestAppHasOnlyOneOpenPrompt(t *testing.T) {
 	presenter := newRecordingPresenter()
-	broker := NewBroker(presenter, testTimeout)
+	broker := NewBroker(presenter, testTimeout, noQuietPeriod)
 
 	askAsync(broker, browserTo("jolla.com"))
 	first := presenter.next(t)

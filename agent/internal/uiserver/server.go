@@ -53,12 +53,15 @@ func (s *Server) Ping(_ context.Context, request *protocol.PingRequest) (*protoc
 func (s *Server) AskRule(ctx context.Context, connection *protocol.Connection) (*protocol.Rule, error) {
 	answer, question, err := s.asker.Ask(ctx, connection)
 	if errors.Is(err, prompt.ErrUnanswered) {
+		logUnansweredQuestion(ctx, connection, err)
 		return nil, status.Error(codes.DeadlineExceeded, err.Error())
 	}
 	if err != nil {
+		logFailedQuestion(ctx, connection, err)
 		return nil, status.Error(codes.Unavailable, err.Error())
 	}
 	rule := answer.Rule(question)
+	logAnsweredQuestion(ctx, connection, rule)
 	if rule.GetDuration() == alwaysDuration {
 		s.rules.Remember(rule)
 	}
@@ -74,12 +77,12 @@ func (s *Server) Subscribe(_ context.Context, config *protocol.ClientConfig) (*p
 
 // Notifications keeps the stream that carries rule changes to the daemon.
 func (s *Server) Notifications(stream protocol.UI_NotificationsServer) error {
-	s.rules.Connect(func(notification *protocol.Notification) error {
+	disconnect := s.rules.Connect(func(notification *protocol.Notification) error {
 		s.sendMu.Lock()
 		defer s.sendMu.Unlock()
 		return stream.Send(notification)
 	})
-	defer s.rules.Connect(nil)
+	defer disconnect()
 	for {
 		reply, err := stream.Recv()
 		if err != nil {
@@ -89,6 +92,7 @@ func (s *Server) Notifications(stream protocol.UI_NotificationsServer) error {
 		if reply.GetCode() == protocol.NotificationReplyCode_ERROR {
 			slog.Warn("daemon rejected a change", "id", reply.GetId(), "reason", reply.GetData())
 		}
+		s.rules.Acknowledge(reply)
 	}
 }
 

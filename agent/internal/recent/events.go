@@ -11,24 +11,34 @@ import (
 
 // Events holds the daemon's most recent connection events.
 type Events struct {
+	capacity int
+
 	mu     sync.Mutex
-	latest []*protocol.Event
+	oldest []*protocol.Event
 }
 
-// Update replaces the events with the daemon's latest report.
+// NewEvents keeps at most capacity events.
+func NewEvents(capacity int) *Events {
+	return &Events{capacity: capacity}
+}
+
+// Update adds the events the daemon reported since its previous ping.
 func (e *Events) Update(events []*protocol.Event) {
 	e.mu.Lock()
 	defer e.mu.Unlock()
-	e.latest = events
+	e.oldest = append(e.oldest, events...)
+	if overflow := len(e.oldest) - e.capacity; overflow > 0 {
+		e.oldest = append([]*protocol.Event(nil), e.oldest[overflow:]...)
+	}
 }
 
 // Latest returns the newest events first.
 func (e *Events) Latest() []*protocol.Event {
 	e.mu.Lock()
 	defer e.mu.Unlock()
-	newestFirst := make([]*protocol.Event, len(e.latest))
-	for i, event := range e.latest {
-		newestFirst[len(e.latest)-1-i] = event
+	newestFirst := make([]*protocol.Event, len(e.oldest))
+	for i, event := range e.oldest {
+		newestFirst[len(e.oldest)-1-i] = event
 	}
 	return newestFirst
 }
