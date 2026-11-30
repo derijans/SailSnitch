@@ -36,14 +36,11 @@ import (
 	"syscall"
 	"time"
 
-	"sailsnitch/daemon/conman"
 	"sailsnitch/daemon/core"
-	"sailsnitch/daemon/dns"
 	"sailsnitch/daemon/firewall"
 	"sailsnitch/daemon/log"
 	"sailsnitch/daemon/log/loggers"
 	"sailsnitch/daemon/netfilter"
-	"sailsnitch/daemon/netlink"
 	"sailsnitch/daemon/procmon/monitor"
 	"sailsnitch/daemon/rule"
 	"sailsnitch/daemon/statistics"
@@ -296,142 +293,6 @@ func doCleanup(queue *netfilter.Queue) {
 	queue.Close()
 }
 
-func onPacket(packet netfilter.Packet) {
-	// DNS response, just parse, track and accept.
-	if dns.TrackAnswers(packet.Packet) {
-		packet.SetVerdictAndMark(netfilter.Accept, packet.Mark)
-		stats.OnDNSResponse()
-		return
-	}
-
-	// Parse the connection state
-	con := conman.Parse(packet, uiClient.InterceptUnknown())
-	if con == nil {
-		applyDefaultAction(&packet, nil)
-		return
-	}
-	// accept our own connections
-	if con.Process.ID == os.Getpid() {
-		packet.SetVerdict(netfilter.Accept)
-		return
-	}
-
-	// search a match in preloaded rules
-	r := acceptOrDeny(&packet, con)
-
-	if r != nil && r.Nolog {
-		return
-	}
-	logConnection(con, r)
-	// XXX: if a connection is not intercepted due to InterceptUnknown == false,
-	// it's not sent to the server, which leads to miss information.
-	stats.OnConnectionEvent(con, r, r == nil)
-}
-
-func applyDefaultAction(packet *netfilter.Packet, con *conman.Connection) {
-	log.Trace("Applying DefaultAction (%s) on %s", uiClient.DefaultAction(), con)
-	if uiClient.DefaultAction() == rule.Allow {
-		packet.SetVerdictAndMark(netfilter.Accept, packet.Mark)
-		return
-	}
-	if uiClient.DefaultAction() == rule.Reject && con != nil {
-		netlink.KillSocket(con.Protocol, con.SrcIP, con.SrcPort, con.DstIP, con.DstPort)
-	}
-	packet.SetVerdict(netfilter.Drop)
-}
-
-func acceptOrDeny(packet *netfilter.Packet, con *conman.Connection) *rule.Rule {
-	r := rules.FindFirstMatch(con)
-	if r == nil {
-		// no rule matched
-		// Note that as soon as we set a verdict on a packet, the next packet in the netfilter queue
-		// will begin to be processed even if this function hasn't yet returned
-
-		// send a request to the UI client if
-		// 1) connected and running and 2) we are not already asking
-		if !uiClient.Connected() || uiClient.GetIsAsking() {
-			applyDefaultAction(packet, con)
-			log.Debug("UI is not running or busy, connected: %v, running: %v", uiClient.Connected(), uiClient.GetIsAsking())
-			return nil
-		}
-
-		uiClient.SetIsAsking(true)
-		defer uiClient.SetIsAsking(false)
-
-		// Update the hostname again.
-		// This is required due to a race between the ebpf dns hook and the actual first packet beeing sent
-		if con.DstHost == "" {
-			con.DstHost = dns.HostOr(con.DstIP, con.DstHost)
-		}
-
-		r = uiClient.Ask(con)
-		if r == nil {
-			log.Error("Invalid rule received, applying default action")
-			applyDefaultAction(packet, con)
-			return nil
-		}
-		ok := false
-		pers := ""
-		action := string(r.Action)
-		if r.Action == rule.Allow {
-			action = log.Green(action)
-		} else {
-			action = log.Red(action)
-		}
-
-		// check if and how the rule needs to be saved
-		if r.Duration == rule.Always {
-			pers = "Saved"
-			// add to the loaded rules and persist on disk
-			if err := rules.Add(r, true); err != nil {
-				log.Error("Error while saving rule: %s", err)
-			} else {
-				ok = true
-			}
-		} else {
-			pers = "Added"
-			// add to the rules but do not save to disk
-			if err := rules.Add(r, false); err != nil {
-				log.Error("Error while adding rule: %s", err)
-			} else {
-				ok = true
-			}
-		}
-
-		if ok {
-			log.Important("%s new rule: %s if %s", pers, action, r.Operator.String())
-		}
-
-	}
-	if packet == nil {
-		log.Debug("Packet nil after processing rules")
-		return r
-	}
-
-	if !r.Enabled {
-		applyDefaultAction(packet, con)
-		ruleName := log.Green(r.Name)
-		log.Info("DISABLED (%s) %s %s -> %s:%d (%s)", uiClient.DefaultAction(), log.Bold(log.Green("✔")), log.Bold(con.Process.Path), log.Bold(con.To()), con.DstPort, ruleName)
-
-	} else if r.Action == rule.Allow {
-		packet.SetVerdictAndMark(netfilter.Accept, packet.Mark)
-		ruleName := log.Green(r.Name)
-		if r.Operator.Operand == rule.OpTrue {
-			ruleName = log.Dim(r.Name)
-		}
-		log.Debug("%s %s -> %d:%s => %s:%d, mark: %x (%s)", log.Bold(log.Green("✔")), log.Bold(con.Process.Path), con.SrcPort, log.Bold(con.SrcIP.String()), log.Bold(con.To()), con.DstPort, packet.Mark, ruleName)
-	} else {
-		if r.Action == rule.Reject {
-			netlink.KillSocket(con.Protocol, con.SrcIP, con.SrcPort, con.DstIP, con.DstPort)
-		}
-		packet.SetVerdict(netfilter.Drop)
-
-		log.Debug("%s %s -> %d:%s => %s:%d, mark: %x (%s)", log.Bold(log.Red("✘")), log.Bold(con.Process.Path), con.SrcPort, log.Bold(con.SrcIP.String()), log.Bold(con.To()), con.DstPort, packet.Mark, log.Red(r.Name))
-	}
-
-	return r
-}
-
 func main() {
 	ctx, cancel = context.WithCancel(context.Background())
 	defer cancel()
@@ -475,6 +336,7 @@ func main() {
 	loggerMgr = loggers.NewLoggerManager()
 	stats.SetLoggers(loggerMgr)
 	uiClient = ui.NewClient(uiSocket, configFile, stats, rules, loggerMgr)
+	setupQuestions()
 
 	// default expected queue from the cli is 0. If it's greater than 0
 	// overwrite config value (which by default is also 0)

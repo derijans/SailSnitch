@@ -11,6 +11,9 @@ build:
 test:
 	go test ./...
 
+race:
+	CGO_ENABLED=1 go test -race ./...
+
 lint:
 	test -z "$$(gofmt -l .)"
 	go vet ./...
@@ -19,4 +22,4 @@ lint:
 clean:
 	rm -f $(BINARY)
 
-.PHONY: all build test lint clean
+.PHONY: all build test race lint clean

@@ -26,7 +26,10 @@ import (
 	"google.golang.org/grpc/keepalive"
 )
 
-const passthroughScheme = "passthrough:///"
+const (
+	passthroughScheme = "passthrough:///"
+	questionTimeout   = 120 * time.Second
+)
 
 var (
 	configFile             = "/etc/sailsnitch/default-config.json"
@@ -61,8 +64,6 @@ type Client struct {
 	socketPath     string
 	unixSockPrefix string
 
-	//isAsking is set to true if the client is awaiting a decision from the GUI
-	isAsking     bool
 	isUnixSocket bool
 	isPolling    bool
 
@@ -79,7 +80,6 @@ func NewClient(socketPath, localConfigFile string, stats *statistics.Statistics,
 		stats:        stats,
 		rules:        rules,
 		isUnixSocket: false,
-		isAsking:     false,
 		isConnected:  make(chan bool),
 		alertsChan:   make(chan *protocol.Alert, maxQueuedAlerts),
 	}
@@ -178,20 +178,6 @@ func (c *Client) Connected() bool {
 	return true
 }
 
-// GetIsAsking returns the isAsking flag
-func (c *Client) GetIsAsking() bool {
-	c.RLock()
-	defer c.RUnlock()
-	return c.isAsking
-}
-
-// SetIsAsking sets the isAsking flag
-func (c *Client) SetIsAsking(flag bool) {
-	c.Lock()
-	defer c.Unlock()
-	c.isAsking = flag
-}
-
 func (c *Client) poller() {
 	log.Debug("UI service poller started for socket %s", c.socketPath)
 	wasConnected := false
@@ -269,6 +255,8 @@ func (c *Client) connect() (err error) {
 		return err
 	}
 
+	c.Lock()
+	defer c.Unlock()
 	if c.client == nil {
 		c.client = protocol.NewUIClient(c.con)
 	}
@@ -364,16 +352,17 @@ func (c *Client) ping(ts time.Time) (err error) {
 }
 
 // Ask sends a request to the server, with the values of a connection to be
-// allowed or denied.
+// allowed or denied. It is safe for concurrent use and returns nil when no
+// valid answer arrives within questionTimeout.
 func (c *Client) Ask(con *conman.Connection) *rule.Rule {
-	if c.client == nil {
+	service := c.uiService()
+	if service == nil {
 		return nil
 	}
 
-	// FIXME: if timeout is fired, the rule is not added to the list in the GUI
-	ctx, cancel := context.WithTimeout(context.Background(), time.Second*120)
+	ctx, cancel := context.WithTimeout(context.Background(), questionTimeout)
 	defer cancel()
-	reply, err := c.client.AskRule(ctx, con.Serialize())
+	reply, err := service.AskRule(ctx, con.Serialize())
 	if err != nil {
 		log.Warning("Error while asking for rule: %s - %v", err, con)
 		return nil
@@ -381,9 +370,16 @@ func (c *Client) Ask(con *conman.Connection) *rule.Rule {
 
 	r, err := rule.Deserialize(reply)
 	if err != nil {
+		log.Warning("Invalid rule received for %v: %s", con, err)
 		return nil
 	}
 	return r
+}
+
+func (c *Client) uiService() protocol.UIClient {
+	c.RLock()
+	defer c.RUnlock()
+	return c.client
 }
 
 // PostAlert queues a new message to be delivered to the server

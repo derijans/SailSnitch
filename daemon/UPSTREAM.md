@@ -53,6 +53,20 @@ The UI is `sailsnitch-agent`, running as the session user, while the daemon runs
 - `Connection.Serialize` no longer sends the process environment or working directory, which the session user cannot read for other users' processes. It sends `app_identity`, `app_verified` and `app_permissions` (new `ui.proto` fields 15 to 17).
 - New default rule `000-allow-system-services`: allow verified system services (`app.identity` matches `^unit:`).
 
+### Concurrent questions (new)
+
+Upstream asked the UI one question at a time. While a question was open, every other connection without a matching rule got the default action without a question (`uiClient.GetIsAsking()` in `acceptOrDeny`). One app that kept retrying starved the questions of every other app. The fork replaces this with the `asking` package:
+
+- A question is keyed by app identity, protocol, destination (host, else IP) and port. The agent coalesces its prompts by the same fields.
+- Questions with different keys are open at the same time. Each runs in its own goroutine, so a worker never waits for the UI and the verdict path never blocks.
+- A connection with the key of an open question is held, and gets that question's verdict when the answer arrives. It never gets the default action while its question is open. An unanswered question gives the default action to every connection it holds.
+- Limits (`asking.DefaultLimits`): 32 open questions, 4 per app, 16 held connections per question, and remembered decisions for 1024 sockets. Over the question limits, a connection gets the default action, as upstream did while busy. Over the hold limit, the repeat is dropped without a log line; the held connection still gets the answer, and the app retries.
+- Every held packet gets its verdict when `ui.Client.Ask` returns, which is at most `questionTimeout` (120 s) after the question opened.
+- Each settled socket (protocol, source IP and port, destination IP and port) keeps its decision for 2 minutes, so the SYN retransmissions of an answered connection get the same verdict without a new question. This includes "once" answers and the default action of an unanswered question. A new socket is asked again.
+- The answer rule is kept (added, and saved when it lasts always) before the held connections are released. The socket decisions are remembered before the question closes. A question that opens after another settled checks the rules again first, so a rule kept meanwhile answers it without a new prompt.
+- `acceptOrDeny`, `GetIsAsking` and `SetIsAsking` are removed. The packet decision code moved from `main.go` to `packet_decision.go` and `questions.go`.
+- `ui.Client.Ask` reads the gRPC client under the client lock and `connect` sets it under the lock, because questions now run concurrently with the reconnect poller.
+
 ### Removed subsystems
 
 These cannot run on Sailfish OS 5.2 and were dead code there:
