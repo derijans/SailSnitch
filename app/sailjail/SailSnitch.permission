@@ -1,0 +1,8 @@
+# x-sailjail-translation-catalog =
+# x-sailjail-translation-key-description =
+# x-sailjail-description = SailSnitch firewall agent
+# x-sailjail-translation-key-long-description =
+# x-sailjail-long-description = Read and change firewall rules and answer connection questions
+
+dbus-user.talk org.sailsnitch.Agent
+dbus-user.broadcast org.sailsnitch.Agent=org.sailsnitch.Agent.*@/*

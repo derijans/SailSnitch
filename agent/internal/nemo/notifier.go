@@ -26,12 +26,13 @@ const (
 	criticalUrgency      byte  = 2
 )
 
-// Agent methods called by the notification buttons.
+// Methods called by the notification: buttons answer the agent, tapping the
+// notification shows the question in the app.
 const (
-	AnswerMethod      = "Answer"
-	ShowDetailsMethod = "ShowDetails"
-	QuickAllow        = "allow"
-	QuickDeny         = "deny"
+	AnswerMethod       = "Answer"
+	ShowQuestionMethod = "ShowQuestion"
+	QuickAllow         = "allow"
+	QuickDeny          = "deny"
 )
 
 // ActionTarget is the D-Bus object that receives notification actions.
@@ -39,6 +40,14 @@ type ActionTarget struct {
 	Service   string
 	Path      string
 	Interface string
+}
+
+// ActionTargets split the notification actions between agent and app.
+// Lipstick starts or raises the app only when Details names the app's
+// sailjail bus name, so Answers must never name it.
+type ActionTargets struct {
+	Answers ActionTarget
+	Details ActionTarget
 }
 
 // DisplayNames gives a human readable name for an app identity.
@@ -49,14 +58,14 @@ type DisplayNames interface {
 // Notifier presents prompt questions as notifications.
 type Notifier struct {
 	bus     *dbus.Conn
-	target  ActionTarget
+	targets ActionTargets
 	names   DisplayNames
 	timeout time.Duration
 }
 
 // NewNotifier returns a notifier on the session bus.
-func NewNotifier(bus *dbus.Conn, target ActionTarget, names DisplayNames, timeout time.Duration) *Notifier {
-	return &Notifier{bus: bus, target: target, names: names, timeout: timeout}
+func NewNotifier(bus *dbus.Conn, targets ActionTargets, names DisplayNames, timeout time.Duration) *Notifier {
+	return &Notifier{bus: bus, targets: targets, names: names, timeout: timeout}
 }
 
 // Present shows the question until the returned function withdraws it.
@@ -80,9 +89,9 @@ func (n *Notifier) hints(question prompt.Question, summary, body string) map[str
 		"urgency":                      dbus.MakeVariant(criticalUrgency),
 		"x-nemo-preview-summary":       dbus.MakeVariant(summary),
 		"x-nemo-preview-body":          dbus.MakeVariant(body),
-		"x-nemo-remote-action-default": dbus.MakeVariant(remoteAction(n.target, ShowDetailsMethod, question.Token)),
-		"x-nemo-remote-action-allow":   dbus.MakeVariant(remoteAction(n.target, AnswerMethod, question.Token, QuickAllow)),
-		"x-nemo-remote-action-deny":    dbus.MakeVariant(remoteAction(n.target, AnswerMethod, question.Token, QuickDeny)),
+		"x-nemo-remote-action-default": dbus.MakeVariant(remoteAction(n.targets.Details, ShowQuestionMethod, question.Token)),
+		"x-nemo-remote-action-allow":   dbus.MakeVariant(remoteAction(n.targets.Answers, AnswerMethod, question.Token, QuickAllow)),
+		"x-nemo-remote-action-deny":    dbus.MakeVariant(remoteAction(n.targets.Answers, AnswerMethod, question.Token, QuickDeny)),
 	}
 }
 

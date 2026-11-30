@@ -12,7 +12,6 @@ import (
 
 const (
 	questionAskedSignal = Interface + ".QuestionAsked"
-	detailsWantedSignal = Interface + ".DetailsWanted"
 	rulesChangedSignal  = Interface + ".RulesChanged"
 )
 
@@ -35,11 +34,6 @@ func (s *Signals) Present(question prompt.Question) (func(), error) {
 // RulesChanged tells the app to reload the rules.
 func (s *Signals) RulesChanged() {
 	s.emit(rulesChangedSignal)
-}
-
-// DetailsWanted asks the app to open the prompt page for token.
-func (s *Signals) DetailsWanted(token string) {
-	s.emit(detailsWantedSignal, token)
 }
 
 func (s *Signals) emit(signal string, values ...any) {

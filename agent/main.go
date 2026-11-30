@@ -67,9 +67,10 @@ func run(opts options) error {
 	signals := agentbus.NewSignals(bus)
 	store := rules.NewStore(signals.RulesChanged, daemonReplyTimeout)
 	events := recent.NewEvents(recentEventCapacity)
-	notifier := nemo.NewNotifier(bus, agentbus.Target(), desktop.NewNames(), opts.promptTimeout)
+	targets := nemo.ActionTargets{Answers: agentbus.Target(), Details: agentbus.AppTarget()}
+	notifier := nemo.NewNotifier(bus, targets, desktop.NewNames(), opts.promptTimeout)
 	broker := prompt.NewBroker(prompt.Presenters{notifier, signals}, opts.promptTimeout, opts.quietPeriod)
-	if err := agentbus.Export(bus, broker, store, events, signals); err != nil {
+	if err := agentbus.Export(bus, broker, store, events); err != nil {
 		return fmt.Errorf("export %s: %w", agentbus.ServiceName, err)
 	}
 

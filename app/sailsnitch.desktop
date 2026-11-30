@@ -1,0 +1,13 @@
+[Desktop Entry]
+Type=Application
+X-Nemo-Application-Type=silica-qt5
+X-DBusActivatable=true
+Icon=sailsnitch
+Exec=/usr/bin/sailsnitch
+Name=SailSnitch
+
+[X-Sailjail]
+OrganizationName=org.sailsnitch
+ApplicationName=App
+ExecDBus=/usr/bin/sailsnitch
+Permissions=SailSnitch

@@ -1,0 +1,10 @@
+InheritParentConfig: true
+Checks: >
+  -readability-convert-member-functions-to-static,
+  -readability-redundant-access-specifiers,
+  -readability-function-cognitive-complexity,
+  -misc-const-correctness,
+  -misc-use-internal-linkage,
+  -cppcoreguidelines-avoid-non-const-global-variables,
+  -cppcoreguidelines-avoid-magic-numbers,
+  -readability-magic-numbers

@@ -1,0 +1,15 @@
+find_package(Qt5 REQUIRED COMPONENTS Test)
+
+function(add_backend_test test_name)
+    add_executable(${test_name} ${test_name}.cpp)
+    target_link_libraries(${test_name} PRIVATE sailsnitch-backend Qt5::Test)
+    add_test(NAME ${test_name} COMMAND ${test_name})
+endfunction()
+
+add_backend_test(tst_agenterrors)
+add_backend_test(tst_appnames)
+add_backend_test(tst_connectionjson)
+add_backend_test(tst_connectionlogmodel)
+add_backend_test(tst_rulefiltermodel)
+add_backend_test(tst_rulejson)
+add_backend_test(tst_rulelistmodel)

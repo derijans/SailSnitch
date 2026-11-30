@@ -39,10 +39,9 @@ type Broker interface {
 
 // Service is the exported agent object. Every exported method is a D-Bus method.
 type Service struct {
-	broker  Broker
-	rules   *rules.Store
-	events  *recent.Events
-	signals *Signals
+	broker Broker
+	rules  *rules.Store
+	events *recent.Events
 }
 
 // Target is where notification buttons send their calls.
@@ -51,8 +50,8 @@ func Target() nemo.ActionTarget {
 }
 
 // Export claims the bus name and exports the service.
-func Export(bus *dbus.Conn, broker Broker, store *rules.Store, events *recent.Events, signals *Signals) error {
-	service := &Service{broker: broker, rules: store, events: events, signals: signals}
+func Export(bus *dbus.Conn, broker Broker, store *rules.Store, events *recent.Events) error {
+	service := &Service{broker: broker, rules: store, events: events}
 	if err := bus.Export(service, ObjectPath, Interface); err != nil {
 		return err
 	}
@@ -84,15 +83,6 @@ func (s *Service) AnswerWith(token, action, duration, scope string) *dbus.Error 
 		return busError("InvalidAnswer", err)
 	}
 	return s.resolve(token, answer)
-}
-
-// ShowDetails asks the app to open the prompt page for the question.
-func (s *Service) ShowDetails(token string) *dbus.Error {
-	if _, pending := s.broker.Pending(token); !pending {
-		return busError("UnknownQuestion", errUnknownQuestion)
-	}
-	s.signals.DetailsWanted(token)
-	return nil
 }
 
 // PendingQuestion returns the connection of an open question as JSON.
