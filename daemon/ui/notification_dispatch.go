@@ -28,6 +28,12 @@ func permittedNotification(action protocol.Action) (notificationHandler, bool) {
 		return (*Client).handleActionDeleteRule, true
 	case protocol.Action_CHANGE_RULE:
 		return (*Client).handleActionChangeRule, true
+	case protocol.Action_FIREWALL_BACKUP_STATUS:
+		return (*Client).handleActionFirewallBackupStatus, true
+	case protocol.Action_REMOVE_FROM_FIREWALL:
+		return (*Client).handleActionRemoveFromFirewall, true
+	case protocol.Action_RESTORE_FIREWALL_BACKUP:
+		return (*Client).handleActionRestoreFirewallBackup, true
 	}
 	return nil, false
 }

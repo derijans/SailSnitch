@@ -8,6 +8,12 @@ ApplicationWindow {
     cover: Qt.resolvedUrl("cover/CoverPage.qml")
     allowedOrientations: defaultAllowedOrientations
 
+    Component.onCompleted: {
+        if (!backend.setup.completed) {
+            pageStack.push(Qt.resolvedUrl("pages/SetupPage.qml"), {}, PageStackAction.Immediate)
+        }
+    }
+
     PromptNavigator {}
     ErrorNotice {}
 }

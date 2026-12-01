@@ -1,6 +1,7 @@
 #pragma once
 
 #include "agent/agentclient.h"
+#include "agent/firewallbackupclient.h"
 #include "agent/settingsclient.h"
 #include "apps/appicons.h"
 #include "apps/appnames.h"
@@ -13,6 +14,8 @@
 #include "service/appservice.h"
 #include "settings/daemonsettingsmodel.h"
 #include "settings/promptsettings.h"
+#include "setup/firewallbackupstatus.h"
+#include "setup/setupprogress.h"
 #include "terms/ruleterms.h"
 #include "terms/settingterms.h"
 
@@ -31,6 +34,8 @@ class Backend : public QObject
     Q_PROPERTY(PromptSettings *promptSettings READ promptSettings CONSTANT)
     Q_PROPERTY(DaemonSettingsModel *daemonSettings READ daemonSettings CONSTANT)
     Q_PROPERTY(SettingTerms *settingTerms READ settingTerms CONSTANT)
+    Q_PROPERTY(FirewallBackupStatus *firewallBackup READ firewallBackup CONSTANT)
+    Q_PROPERTY(SetupProgress *setup READ setup CONSTANT)
 
 public:
     explicit Backend(const QDBusConnection &bus, QObject *parent = nullptr);
@@ -45,6 +50,8 @@ public:
     PromptSettings *promptSettings();
     DaemonSettingsModel *daemonSettings();
     SettingTerms *settingTerms();
+    FirewallBackupStatus *firewallBackup();
+    SetupProgress *setup();
 
     bool publishAppService(const QDBusConnection &bus);
 
@@ -52,6 +59,7 @@ private:
     void connectRules();
     void connectQuestions();
     void connectSettings();
+    void connectFirewallBackup();
 
     AppNames m_appNames;
     AppIcons m_appIcons;
@@ -67,5 +75,8 @@ private:
     PromptChoices m_prompt;
     PromptSettings m_promptSettings;
     DaemonSettingsModel m_daemonSettings;
+    FirewallBackupClient m_firewallBackupClient;
+    FirewallBackupStatus m_firewallBackup;
+    SetupProgress m_setup;
     AppService m_appService;
 };

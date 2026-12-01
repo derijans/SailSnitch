@@ -114,3 +114,18 @@ These cannot run on Sailfish OS 5.2 and were dead code there:
 - **`-remove-interception-rules`** (`leftover_interception.go`, `firewall/leftovers.go`, `firewall/iptables/leftovers.go`): deletes every copy of the two interception rules for the configured queue in both families, then exits. `sailsnitchd.service` runs it as `ExecStopPost`, and the package runs it in `%preun`, so no NFQUEUE rule survives a crash or an uninstall. If the configuration cannot be read, it uses the shipped queue 0 with bypass.
 - **Shipped configuration:** `InterceptionDisabled: true` (the user's decision: the firewall stays off until it is switched on in the app) and `DefaultAction: allow`.
 - **Process event monitor:** upstream always called `setns` into the network namespace of pid 1. The hardened unit has no `CAP_SYS_ADMIN` and sets `RestrictNamespaces=yes`, so this failed with `operation not permitted`. `netlink/procmon/initnamespace.go` now switches only when the daemon is in another namespace. The monitor still does not start on the Jolla Phone 2026: its kernel has `CONFIG_CONNECTOR` unset, so the proc connector socket fails with `protocol not supported` with or without hardening. The connector is optional: the daemon falls back to `/proc` scanning, and identity resolution uses sock_diag and `/proc`.
+
+### Vanilla firewall backup and restore (new, M5b)
+
+The daemon package saves `iptables-save` and `ip6tables-save` at first install in `/var/lib/sailsnitch/vanilla-firewall/`. The app's setup page compares the live firewall with this backup and can restore it. Three new UI actions do this (`proto/ui.proto` values 15 to 17), and they join the allowlist in `permittedNotification`:
+
+- `FIREWALL_BACKUP_STATUS`: replies with a JSON report.
+- `REMOVE_FROM_FIREWALL`: switches interception off and saves that (`InterceptionDisabled`). It then deletes the interception rules, the system rules chains, and every leftover copy of the interception rules (`firewall.RemoveOwnRules`). It replies with the report.
+- `RESTORE_FIREWALL_BACKUP`: refused while interception is on, while any SailSnitch rule or chain is live, and when the backup holds a SailSnitch rule. It runs `iptables-restore -w` and `ip6tables-restore -w` with the backup on stdin, then `systemctl restart connman.service`, so that ConnMan builds its own `connman-*` chains again. It replies with the report.
+
+Package `firewall/vanilla`:
+
+- **`ParseDump`** reads an iptables-save dump strictly (tables, chain declarations, `-A` rules, `COMMIT`; anything else is refused; at most 1 MiB). It keeps only the chain names, policies and rule counts, and counts SailSnitch entries: `opensnitch-filter*` chains, rules in or jumping to them, and NFQUEUE rules for the configured queue.
+- **`BackupDir.Load`** reads the backup only if the directory and files are owned by root, not writable by group or others, regular files (opened with `O_NOFOLLOW`), and within the size limits. The origin file must hold a valid save time and OS version.
+- **`ReportJSON`** sends the UI the backup's save time and OS version, the interception state, the number of SailSnitch entries, totals per family, and the chains that differ (table, chain name, policy, rule count on each side). It never sends rule text. A chain name with 12 hex digits in a row, or 6 hex pairs with separators, is replaced by `nameHidden: true`, because it may hold a hardware address.
+- The tools' error output is not passed on, because iptables may quote rule text.

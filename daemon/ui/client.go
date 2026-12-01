@@ -8,6 +8,7 @@ import (
 
 	"sailsnitch/daemon/conman"
 	"sailsnitch/daemon/firewall/iptables"
+	"sailsnitch/daemon/firewall/vanilla"
 	"sailsnitch/daemon/log"
 	"sailsnitch/daemon/log/loggers"
 	"sailsnitch/daemon/procmon"
@@ -58,6 +59,8 @@ type Client struct {
 	con           *grpc.ClientConn
 	configWatcher *fsnotify.Watcher
 
+	firewallBackup vanilla.Service
+
 	alertsChan  chan *protocol.Alert
 	isConnected chan bool
 
@@ -82,6 +85,8 @@ func NewClient(socketPath, localConfigFile string, stats *statistics.Statistics,
 		isUnixSocket: false,
 		isConnected:  make(chan bool),
 		alertsChan:   make(chan *protocol.Alert, maxQueuedAlerts),
+
+		firewallBackup: systemFirewallBackup(),
 	}
 	c.config.Rules.Path = rules.Path
 	//for i := 0; i < 4; i++ {

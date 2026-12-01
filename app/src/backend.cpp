@@ -9,11 +9,14 @@ Backend::Backend(const QDBusConnection &bus, QObject *parent)
     , m_connections(m_appNames)
     , m_questions(m_appNames, m_appIcons)
     , m_prompt(m_questions, m_terms)
+    , m_firewallBackupClient(bus)
+    , m_setup(SetupProgress::standardFilePath())
 {
     m_rules.setSourceModel(&m_ruleList);
     connectRules();
     connectQuestions();
     connectSettings();
+    connectFirewallBackup();
     connect(&m_agent, &AgentClient::connectionsListed, &m_connections, &ConnectionLogModel::setEvents);
     m_settingsClient.load();
 }
@@ -55,6 +58,22 @@ void Backend::connectSettings()
             &SettingsClient::setLogLevel);
     connect(&m_daemonSettings, &DaemonSettingsModel::interceptionChangeRequested, &m_settingsClient,
             &SettingsClient::setInterception);
+}
+
+void Backend::connectFirewallBackup()
+{
+    connect(&m_firewallBackup, &FirewallBackupStatus::refreshRequested, &m_firewallBackupClient,
+            &FirewallBackupClient::loadStatus);
+    connect(&m_firewallBackup, &FirewallBackupStatus::removeRequested, &m_firewallBackupClient,
+            &FirewallBackupClient::removeSailSnitch);
+    connect(&m_firewallBackup, &FirewallBackupStatus::restoreRequested, &m_firewallBackupClient,
+            &FirewallBackupClient::restoreBackup);
+    connect(&m_firewallBackupClient, &FirewallBackupClient::reportReceived, &m_firewallBackup,
+            &FirewallBackupStatus::applyReport);
+    connect(&m_firewallBackupClient, &FirewallBackupClient::agentMissing, &m_firewallBackup,
+            &FirewallBackupStatus::showAgentMissing);
+    connect(&m_firewallBackupClient, &FirewallBackupClient::errorOccurred, &m_firewallBackup,
+            &FirewallBackupStatus::showProblem);
 }
 
 AgentClient *Backend::agent()
@@ -110,4 +129,14 @@ DaemonSettingsModel *Backend::daemonSettings()
 SettingTerms *Backend::settingTerms()
 {
     return &m_settingTerms;
+}
+
+FirewallBackupStatus *Backend::firewallBackup()
+{
+    return &m_firewallBackup;
+}
+
+SetupProgress *Backend::setup()
+{
+    return &m_setup;
 }

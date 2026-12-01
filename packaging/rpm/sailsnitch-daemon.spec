@@ -2,6 +2,7 @@
 %{!?_unitdir: %global _unitdir %{_prefix}/lib/systemd/system}
 %global confdir %{_sysconfdir}/sailsnitch
 %global helperdir %{_libexecdir}/sailsnitch
+%global statedir %{_localstatedir}/lib/sailsnitch
 
 Name:           sailsnitch-daemon
 Version:        0.1.0
@@ -13,10 +14,13 @@ ExclusiveArch:  aarch64
 BuildRequires:  golang >= 1.27
 BuildRequires:  make
 Requires:       iptables
+Requires:       iptables-ipv6
+Requires:       systemd
 Requires(pre):  shadow-utils
 Requires(post): shadow-utils
 Requires(post): systemd
 Requires(post): iptables
+Requires(post): iptables-ipv6
 Requires(preun): systemd
 Requires(postun): systemd
 Requires(postun): shadow-utils
@@ -72,7 +76,7 @@ fi
 %postun
 systemctl daemon-reload || :
 if [ "$1" -eq 0 ]; then
-  rm -rf %{confdir} /run/sailsnitch
+  rm -rf %{confdir} /run/sailsnitch %{statedir}
   groupdel sailsnitch || :
 fi
 

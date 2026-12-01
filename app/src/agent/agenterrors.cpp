@@ -27,6 +27,7 @@ constexpr std::array agentErrorTexts{
     AgentErrorText{"InvalidSetting", QT_TRANSLATE_NOOP("AgentErrors", "The setting is not valid: %1"), true},
     AgentErrorText{"SettingRejected", QT_TRANSLATE_NOOP("AgentErrors", "The firewall rejected the setting: %1"), true},
     AgentErrorText{"SettingNotSaved", QT_TRANSLATE_NOOP("AgentErrors", "The SailSnitch agent could not save the setting: %1"), true},
+    AgentErrorText{"FirewallChangeRejected", QT_TRANSLATE_NOOP("AgentErrors", "The firewall service refused: %1"), true},
     AgentErrorText{"Internal", QT_TRANSLATE_NOOP("AgentErrors", "The SailSnitch agent failed: %1"), true},
 };
 

@@ -57,6 +57,34 @@ func TestRequestsGetDistinctIdsAndTheirReplies(t *testing.T) {
 	}
 }
 
+func TestQueryReturnsTheDataOfTheReply(t *testing.T) {
+	link := New(testReplyTimeout, func() {})
+	link.Connect(func(notification *protocol.Notification) error {
+		link.Acknowledge(&protocol.NotificationReply{Id: notification.GetId(), Code: protocol.NotificationReplyCode_OK, Data: `{"backup":null}`})
+		return nil
+	})
+
+	data, err := link.Query(&protocol.Notification{Type: protocol.Action_FIREWALL_BACKUP_STATUS}, testReplyTimeout)
+	if err != nil || data != `{"backup":null}` {
+		t.Errorf("Query = %q, %v; want the reply data", data, err)
+	}
+}
+
+func TestQueryWaitsForItsOwnTimeout(t *testing.T) {
+	link := New(time.Millisecond, func() {})
+	link.Connect(func(notification *protocol.Notification) error {
+		go func() {
+			time.Sleep(50 * time.Millisecond)
+			link.Acknowledge(&protocol.NotificationReply{Id: notification.GetId(), Data: "late"})
+		}()
+		return nil
+	})
+
+	if data, err := link.Query(&protocol.Notification{}, testReplyTimeout); err != nil || data != "late" {
+		t.Errorf("Query = %q, %v; want the late reply within its own timeout", data, err)
+	}
+}
+
 func TestUnconnectedAndSilentDaemonsFailRequests(t *testing.T) {
 	link := New(10*time.Millisecond, func() {})
 	if err := link.Request(&protocol.Notification{}); !errors.Is(err, ErrNotConnected) {

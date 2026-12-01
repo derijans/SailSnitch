@@ -195,6 +195,10 @@ enum Action {
      */
     TASK_START = 13;
     TASK_STOP = 14;
+
+    FIREWALL_BACKUP_STATUS = 15;
+    REMOVE_FROM_FIREWALL = 16;
+    RESTORE_FIREWALL_BACKUP = 17;
 }
 
 message StatementValues {

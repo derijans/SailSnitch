@@ -6,6 +6,8 @@ add_library(sailsnitch-backend STATIC
     agent/agentcall.h
     agent/agenterrors.cpp
     agent/agenterrors.h
+    agent/firewallbackupclient.cpp
+    agent/firewallbackupclient.h
     agent/settingsclient.cpp
     agent/settingsclient.h
     apps/appicons.cpp
@@ -65,6 +67,16 @@ add_library(sailsnitch-backend STATIC
     settings/promptsettings.h
     settings/settingsjson.cpp
     settings/settingsjson.h
+    setup/chaindifferencemodel.cpp
+    setup/chaindifferencemodel.h
+    setup/chaindifferencetext.cpp
+    setup/chaindifferencetext.h
+    setup/firewallbackupstatus.cpp
+    setup/firewallbackupstatus.h
+    setup/firewallreport.cpp
+    setup/firewallreport.h
+    setup/setupprogress.cpp
+    setup/setupprogress.h
     terms/ruleterms.cpp
     terms/ruleterms.h
     terms/settingterms.cpp

@@ -23,6 +23,7 @@ import (
 	"sailsnitch/agent/internal/daemonlink"
 	"sailsnitch/agent/internal/daemonsettings"
 	"sailsnitch/agent/internal/desktop"
+	"sailsnitch/agent/internal/firewallbackup"
 	"sailsnitch/agent/internal/nemo"
 	"sailsnitch/agent/internal/peercred"
 	"sailsnitch/agent/internal/prompt"
@@ -84,6 +85,7 @@ func run(socketPath string) error {
 		Events:         parts.Events,
 		Settings:       agentSettings,
 		DaemonSettings: parts.DaemonSettings,
+		FirewallBackup: firewallbackup.New(daemon, parts.DaemonSettings.ObserveInterception),
 	}); err != nil {
 		return fmt.Errorf("export %s: %w", agentbus.ServiceName, err)
 	}

@@ -36,14 +36,14 @@ type Link struct {
 
 	mu         sync.Mutex
 	connection *connection
-	awaiting   map[uint64]chan error
+	awaiting   map[uint64]chan *protocol.NotificationReply
 }
 
 // New returns an unconnected link. A change fails when the daemon does not
 // confirm it within replyTimeout. connectionChanged is called after the
 // daemon connects or disconnects.
 func New(replyTimeout time.Duration, connectionChanged func()) *Link {
-	return &Link{replyTimeout: replyTimeout, connectionChanged: connectionChanged, awaiting: make(map[uint64]chan error)}
+	return &Link{replyTimeout: replyTimeout, connectionChanged: connectionChanged, awaiting: make(map[uint64]chan *protocol.NotificationReply)}
 }
 
 // Connect makes send the way changes reach the daemon until disconnect is
@@ -79,27 +79,37 @@ func (l *Link) Acknowledge(reply *protocol.NotificationReply) {
 	delete(l.awaiting, reply.GetId())
 	l.mu.Unlock()
 	if found {
-		waiting <- replyError(reply)
+		waiting <- reply
 	}
 }
 
 // Request sends notification with a new id and waits for the daemon's reply.
 func (l *Link) Request(notification *protocol.Notification) error {
+	_, err := l.Query(notification, l.replyTimeout)
+	return err
+}
+
+// Query sends notification with a new id and returns the data of the
+// daemon's reply, waiting at most timeout.
+func (l *Link) Query(notification *protocol.Notification, timeout time.Duration) (string, error) {
 	current := l.currentConnection()
 	if current == nil {
-		return ErrNotConnected
+		return "", ErrNotConnected
 	}
 	notification.Id = l.lastID.Add(1)
-	reply := l.await(notification.Id)
+	replies := l.await(notification.Id)
 	defer l.stopAwaiting(notification.Id)
 	if err := current.send(notification); err != nil {
-		return err
+		return "", err
 	}
 	select {
-	case err := <-reply:
-		return err
-	case <-time.After(l.replyTimeout):
-		return ErrNoReply
+	case reply := <-replies:
+		if err := replyError(reply); err != nil {
+			return "", err
+		}
+		return reply.GetData(), nil
+	case <-time.After(timeout):
+		return "", ErrNoReply
 	}
 }
 
@@ -109,8 +119,8 @@ func (l *Link) currentConnection() *connection {
 	return l.connection
 }
 
-func (l *Link) await(id uint64) <-chan error {
-	reply := make(chan error, 1)
+func (l *Link) await(id uint64) <-chan *protocol.NotificationReply {
+	reply := make(chan *protocol.NotificationReply, 1)
 	l.mu.Lock()
 	defer l.mu.Unlock()
 	l.awaiting[id] = reply

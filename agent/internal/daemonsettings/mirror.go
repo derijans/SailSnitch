@@ -109,6 +109,11 @@ func (m *Mirror) SetInterception(on bool) error {
 	return nil
 }
 
+// ObserveInterception takes the interception state a daemon reply reported.
+func (m *Mirror) ObserveInterception(on bool) {
+	m.apply(func(settings *Settings) { settings.Intercepting = on })
+}
+
 func (m *Mirror) changeConfig(change configChange) error {
 	encoded, err := json.Marshal(change)
 	if err != nil {

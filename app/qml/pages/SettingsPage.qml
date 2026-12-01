@@ -39,6 +39,13 @@ Page {
 
         VerticalScrollDecorator {}
 
+        PullDownMenu {
+            MenuItem {
+                text: qsTr("Setup and firewall backup")
+                onClicked: pageStack.push(Qt.resolvedUrl("SetupPage.qml"))
+            }
+        }
+
         Column {
             id: column
 

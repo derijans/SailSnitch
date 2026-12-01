@@ -9,12 +9,12 @@
 #include <utility>
 
 void AgentCall::call(QDBusConnection &bus, QObject *context, const QString &method, const QVariantList &arguments,
-                     ReplyHandler onReply, ErrorHandler onError)
+                     ReplyHandler onReply, ErrorHandler onError, int timeoutMs)
 {
     QDBusMessage message = QDBusMessage::createMethodCall(AgentBusAddress::serviceName, AgentBusAddress::objectPath,
                                                           AgentBusAddress::interfaceName, method);
     message.setArguments(arguments);
-    auto *watcher = new QDBusPendingCallWatcher(bus.asyncCall(message), context);
+    auto *watcher = new QDBusPendingCallWatcher(bus.asyncCall(message, timeoutMs), context);
     QObject::connect(watcher, &QDBusPendingCallWatcher::finished, context,
                      [onReply = std::move(onReply), onError = std::move(onError)](QDBusPendingCallWatcher *finished) {
                          finished->deleteLater();

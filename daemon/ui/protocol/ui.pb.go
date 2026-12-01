@@ -46,8 +46,11 @@ const (
 	// the configuration for each task:
 	// PidMonitor: {"interval": "5s", "pid": "1234"}
 	// SocketsMonitor: {"interval": "5s", "states": "1,10"}
-	Action_TASK_START Action = 13
-	Action_TASK_STOP  Action = 14
+	Action_TASK_START              Action = 13
+	Action_TASK_STOP               Action = 14
+	Action_FIREWALL_BACKUP_STATUS  Action = 15
+	Action_REMOVE_FROM_FIREWALL    Action = 16
+	Action_RESTORE_FIREWALL_BACKUP Action = 17
 )
 
 // Enum value maps for Action.
@@ -68,23 +71,29 @@ var (
 		12: "STOP",
 		13: "TASK_START",
 		14: "TASK_STOP",
+		15: "FIREWALL_BACKUP_STATUS",
+		16: "REMOVE_FROM_FIREWALL",
+		17: "RESTORE_FIREWALL_BACKUP",
 	}
 	Action_value = map[string]int32{
-		"NONE":                 0,
-		"ENABLE_INTERCEPTION":  1,
-		"DISABLE_INTERCEPTION": 2,
-		"ENABLE_FIREWALL":      3,
-		"DISABLE_FIREWALL":     4,
-		"RELOAD_FW_RULES":      5,
-		"CHANGE_CONFIG":        6,
-		"ENABLE_RULE":          7,
-		"DISABLE_RULE":         8,
-		"DELETE_RULE":          9,
-		"CHANGE_RULE":          10,
-		"LOG_LEVEL":            11,
-		"STOP":                 12,
-		"TASK_START":           13,
-		"TASK_STOP":            14,
+		"NONE":                    0,
+		"ENABLE_INTERCEPTION":     1,
+		"DISABLE_INTERCEPTION":    2,
+		"ENABLE_FIREWALL":         3,
+		"DISABLE_FIREWALL":        4,
+		"RELOAD_FW_RULES":         5,
+		"CHANGE_CONFIG":           6,
+		"ENABLE_RULE":             7,
+		"DISABLE_RULE":            8,
+		"DELETE_RULE":             9,
+		"CHANGE_RULE":             10,
+		"LOG_LEVEL":               11,
+		"STOP":                    12,
+		"TASK_START":              13,
+		"TASK_STOP":               14,
+		"FIREWALL_BACKUP_STATUS":  15,
+		"REMOVE_FROM_FIREWALL":    16,
+		"RESTORE_FIREWALL_BACKUP": 17,
 	}
 )
 
@@ -2472,7 +2481,7 @@ const file_ui_proto_rawDesc = "" +
 	"\x11NotificationReply\x12\x0e\n" +
 	"\x02id\x18\x01 \x01(\x04R\x02id\x123\n" +
 	"\x04code\x18\x02 \x01(\x0e2\x1f.protocol.NotificationReplyCodeR\x04code\x12\x12\n" +
-	"\x04data\x18\x03 \x01(\tR\x04data*\x95\x02\n" +
+	"\x04data\x18\x03 \x01(\tR\x04data*\xe8\x02\n" +
 	"\x06Action\x12\b\n" +
 	"\x04NONE\x10\x00\x12\x17\n" +
 	"\x13ENABLE_INTERCEPTION\x10\x01\x12\x18\n" +
@@ -2490,7 +2499,10 @@ const file_ui_proto_rawDesc = "" +
 	"\x04STOP\x10\f\x12\x0e\n" +
 	"\n" +
 	"TASK_START\x10\r\x12\r\n" +
-	"\tTASK_STOP\x10\x0e**\n" +
+	"\tTASK_STOP\x10\x0e\x12\x1a\n" +
+	"\x16FIREWALL_BACKUP_STATUS\x10\x0f\x12\x18\n" +
+	"\x14REMOVE_FROM_FIREWALL\x10\x10\x12\x1b\n" +
+	"\x17RESTORE_FIREWALL_BACKUP\x10\x11**\n" +
 	"\x15NotificationReplyCode\x12\x06\n" +
 	"\x02OK\x10\x00\x12\t\n" +
 	"\x05ERROR\x10\x012\xaf\x02\n" +

@@ -14,7 +14,9 @@ move_target_include_paths_under_sysroot() {
 }
 
 list_app_sources() {
-    find "$build_dir/src" "$build_dir/tests" -name '*.cpp' ! -path '*_autogen*' -print0
+    sed -n 's/^ *"file": "\(.*\.cpp\)",\{0,1\}$/\1/p' "$database_dir/compile_commands.json" |
+        grep -v -e '_autogen/' |
+        tr '\n' '\0'
 }
 
 move_target_include_paths_under_sysroot

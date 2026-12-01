@@ -15,6 +15,7 @@ import (
 
 	"sailsnitch/agent/internal/daemonlink"
 	"sailsnitch/agent/internal/daemonsettings"
+	"sailsnitch/agent/internal/firewallbackup"
 	"sailsnitch/agent/internal/nemo"
 	"sailsnitch/agent/internal/prompt"
 	"sailsnitch/agent/internal/protocol"
@@ -47,6 +48,7 @@ type Service struct {
 	events         *recent.Events
 	settings       *settings.Store
 	daemonSettings *daemonsettings.Mirror
+	firewallBackup *firewallbackup.Client
 }
 
 // Parts are the agent parts the bus service works with.
@@ -56,6 +58,7 @@ type Parts struct {
 	Events         *recent.Events
 	Settings       *settings.Store
 	DaemonSettings *daemonsettings.Mirror
+	FirewallBackup *firewallbackup.Client
 }
 
 // Target is where notification buttons send their calls.
@@ -71,6 +74,7 @@ func Export(bus *dbus.Conn, parts Parts) error {
 		events:         parts.Events,
 		settings:       parts.Settings,
 		daemonSettings: parts.DaemonSettings,
+		firewallBackup: parts.FirewallBackup,
 	}
 	if err := bus.Export(service, ObjectPath, Interface); err != nil {
 		return err
