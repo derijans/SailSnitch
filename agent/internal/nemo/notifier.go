@@ -60,12 +60,11 @@ type Notifier struct {
 	bus     *dbus.Conn
 	targets ActionTargets
 	names   DisplayNames
-	timeout time.Duration
 }
 
 // NewNotifier returns a notifier on the session bus.
-func NewNotifier(bus *dbus.Conn, targets ActionTargets, names DisplayNames, timeout time.Duration) *Notifier {
-	return &Notifier{bus: bus, targets: targets, names: names, timeout: timeout}
+func NewNotifier(bus *dbus.Conn, targets ActionTargets, names DisplayNames) *Notifier {
+	return &Notifier{bus: bus, targets: targets, names: names}
 }
 
 // Present shows the question until the returned function withdraws it.
@@ -75,7 +74,7 @@ func (n *Notifier) Present(question prompt.Question) (func(), error) {
 	actions := []string{"default", "", QuickAllow, "Allow", QuickDeny, "Deny"}
 	var id uint32
 	call := n.bus.Object(notificationsService, notificationsPath).Call(notifyMethod, 0,
-		applicationName, uint32(0), icon, summary, body, actions, n.hints(question, summary, body), int32(n.timeout.Milliseconds()))
+		applicationName, uint32(0), icon, summary, body, actions, n.hints(question, summary, body), int32(time.Until(question.Deadline).Milliseconds()))
 	if err := call.Store(&id); err != nil {
 		return nil, fmt.Errorf("show notification: %w", err)
 	}

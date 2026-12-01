@@ -18,9 +18,13 @@ ComboBox {
         return -1
     }
 
+    function showSelectedKey() {
+        currentIndex = indexOfKey(selectedKey)
+    }
+
     currentIndex: indexOfKey(selectedKey)
-    onSelectedKeyChanged: currentIndex = indexOfKey(selectedKey)
-    onChoicesChanged: currentIndex = indexOfKey(selectedKey)
+    onSelectedKeyChanged: showSelectedKey()
+    onChoicesChanged: showSelectedKey()
 
     menu: ContextMenu {
         Repeater {

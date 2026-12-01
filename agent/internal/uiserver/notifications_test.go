@@ -11,6 +11,7 @@ import (
 
 	"google.golang.org/grpc"
 
+	"sailsnitch/agent/internal/daemonlink"
 	"sailsnitch/agent/internal/protocol"
 	"sailsnitch/agent/internal/recent"
 	"sailsnitch/agent/internal/rules"
@@ -62,6 +63,12 @@ func (s *fakeNotificationStream) Context() context.Context {
 	return context.Background()
 }
 
+func newTestServer() (*Server, *rules.Store) {
+	link := daemonlink.New(streamWaitLimit, func() {})
+	store := rules.NewStore(link, func() {})
+	return New(Parts{Rules: store, Events: recent.NewEvents(testEventCapacity), Daemon: link}), store
+}
+
 func serveNotifications(t *testing.T, server *Server, stream *fakeNotificationStream) <-chan struct{} {
 	t.Helper()
 	finished := make(chan struct{})
@@ -88,8 +95,7 @@ func waitFor[T any](t *testing.T, ready <-chan T, what string) T {
 }
 
 func TestClosingAnOldStreamKeepsTheNewerStreamConnected(t *testing.T) {
-	store := rules.NewStore(func() {}, streamWaitLimit)
-	server := New(nil, store, recent.NewEvents(testEventCapacity))
+	server, store := newTestServer()
 	oldStream := newFakeNotificationStream()
 	newStream := newFakeNotificationStream()
 	oldFinished := serveNotifications(t, server, oldStream)
@@ -109,15 +115,14 @@ func TestClosingAnOldStreamKeepsTheNewerStreamConnected(t *testing.T) {
 }
 
 func TestClosingTheCurrentStreamDisconnectsTheDaemon(t *testing.T) {
-	store := rules.NewStore(func() {}, streamWaitLimit)
-	server := New(nil, store, recent.NewEvents(testEventCapacity))
+	server, store := newTestServer()
 	stream := newFakeNotificationStream()
 	finished := serveNotifications(t, server, stream)
 
 	close(stream.closed)
 	waitFor(t, finished, "stream to finish")
 
-	if err := store.Set(&protocol.Rule{Name: "allow-curl"}); !errors.Is(err, rules.ErrDaemonNotConnected) {
+	if err := store.Set(&protocol.Rule{Name: "allow-curl"}); !errors.Is(err, daemonlink.ErrNotConnected) {
 		t.Fatalf("Set() error = %v, want ErrDaemonNotConnected", err)
 	}
 }

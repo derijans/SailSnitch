@@ -12,7 +12,6 @@ import (
 	"sailsnitch/daemon/core"
 	"sailsnitch/daemon/firewall"
 	"sailsnitch/daemon/log"
-	"sailsnitch/daemon/procmon/monitor"
 	"sailsnitch/daemon/rule"
 	"sailsnitch/daemon/ui/config"
 	"sailsnitch/daemon/ui/protocol"
@@ -47,7 +46,7 @@ func (c *Client) getClientConfig() *protocol.ClientConfig {
 		Id:                uint64(ts.UnixNano()),
 		Name:              nodeName,
 		Version:           nodeVersion,
-		IsFirewallRunning: firewall.IsRunning(),
+		IsFirewallRunning: firewall.IsIntercepting(),
 		Config:            strings.Replace(string(raw), "\n", "", -1),
 		LogLevel:          uint32(log.MinLevel),
 		Rules:             ruleList,
@@ -106,28 +105,6 @@ func (c *Client) handleActionDeleteRule(stream protocol.UI_NotificationsClient, 
 		}
 	}
 	c.sendNotificationReply(stream, ntf.Type, ntf.Id, "", err)
-}
-
-func (c *Client) handleActionEnableInterception(stream protocol.UI_NotificationsClient, ntf *protocol.Notification) {
-	log.Info("[notification] starting interception")
-	monitor.ReconfigureMonitorMethod(c.config.ProcMonitorMethod)
-	if err := firewall.EnableInterception(); err != nil {
-		log.Warning("[notification] firewall.EnableInterception() error: %s", err)
-		c.sendNotificationReply(stream, ntf.Type, ntf.Id, "", err)
-		return
-	}
-	c.sendNotificationReply(stream, ntf.Type, ntf.Id, "", nil)
-}
-
-func (c *Client) handleActionDisableInterception(stream protocol.UI_NotificationsClient, ntf *protocol.Notification) {
-	log.Info("[notification] stopping interception")
-	monitor.End()
-	if err := firewall.DisableInterception(); err != nil {
-		log.Warning("firewall.DisableInterception() error: %s", err)
-		c.sendNotificationReply(stream, ntf.Type, ntf.Id, "", err)
-		return
-	}
-	c.sendNotificationReply(stream, ntf.Type, ntf.Id, "", nil)
 }
 
 func (c *Client) sendNotificationReply(stream protocol.UI_NotificationsClient, nType protocol.Action, nID uint64, data string, err error) error {

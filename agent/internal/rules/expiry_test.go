@@ -6,6 +6,7 @@ import (
 	"testing"
 	"time"
 
+	"sailsnitch/agent/internal/daemonlink"
 	"sailsnitch/agent/internal/protocol"
 )
 
@@ -33,17 +34,17 @@ func (c *fakeClock) fireAll() {
 	}
 }
 
-func storeWithFakeClock(changed func()) (*Store, *fakeClock) {
+func storeWithFakeClock(changed func()) (*Store, *fakeClock, *daemonlink.Link) {
 	clock := &fakeClock{current: time.Unix(1764500000, 0)}
-	store := NewStore(changed, testReplyTimeout)
+	store, link := newTestStore(changed, testReplyTimeout)
 	store.clock = clock.expiryClock()
-	return store, clock
+	return store, clock, link
 }
 
 func TestTimedRuleLeavesListWhenDaemonExpiresIt(t *testing.T) {
 	changes := 0
-	store, clock := storeWithFakeClock(func() { changes++ })
-	connectFakeDaemon(store, protocol.NotificationReplyCode_OK)
+	store, clock, link := storeWithFakeClock(func() { changes++ })
+	connectFakeDaemon(link, protocol.NotificationReplyCode_OK)
 
 	if err := store.Set(&protocol.Rule{Name: "allow-30s-curl", Duration: "30s", Created: 1}); err != nil {
 		t.Fatal(err)
@@ -60,7 +61,7 @@ func TestTimedRuleLeavesListWhenDaemonExpiresIt(t *testing.T) {
 }
 
 func TestDaemonRulesExpireAtTheirCreationTimePlusLifetime(t *testing.T) {
-	store, clock := storeWithFakeClock(func() {})
+	store, clock, _ := storeWithFakeClock(func() {})
 	created := clock.current.Add(-10 * time.Minute).Unix()
 
 	store.ReplaceAll([]*protocol.Rule{
@@ -75,7 +76,7 @@ func TestDaemonRulesExpireAtTheirCreationTimePlusLifetime(t *testing.T) {
 }
 
 func TestOlderTimerKeepsReplacedRule(t *testing.T) {
-	store, clock := storeWithFakeClock(func() {})
+	store, clock, _ := storeWithFakeClock(func() {})
 	store.Remember(&protocol.Rule{Name: "allow-5m-curl", Duration: "5m", Created: clock.current.Unix()})
 	staleTimers := clock.pending
 	clock.pending = nil

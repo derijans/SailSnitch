@@ -8,14 +8,14 @@ import (
 )
 
 type unansweredQuestions struct {
-	quietPeriod time.Duration
+	quietPeriod func() time.Duration
 	now         func() time.Time
 
 	mu         sync.Mutex
 	quietUntil map[string]time.Time
 }
 
-func newUnansweredQuestions(quietPeriod time.Duration) *unansweredQuestions {
+func newUnansweredQuestions(quietPeriod func() time.Duration) *unansweredQuestions {
 	return &unansweredQuestions{quietPeriod: quietPeriod, now: time.Now, quietUntil: make(map[string]time.Time)}
 }
 
@@ -24,7 +24,7 @@ func (u *unansweredQuestions) remember(key string) {
 	defer u.mu.Unlock()
 	now := u.now()
 	u.forgetExpired(now)
-	u.quietUntil[key] = now.Add(u.quietPeriod)
+	u.quietUntil[key] = now.Add(u.quietPeriod())
 }
 
 func (u *unansweredQuestions) askedRecently(key string) bool {

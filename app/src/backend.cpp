@@ -3,6 +3,7 @@
 Backend::Backend(const QDBusConnection &bus, QObject *parent)
     : QObject(parent)
     , m_agent(bus)
+    , m_settingsClient(bus)
     , m_ruleList(m_appNames)
     , m_ruleEditor(m_ruleList)
     , m_connections(m_appNames)
@@ -12,7 +13,9 @@ Backend::Backend(const QDBusConnection &bus, QObject *parent)
     m_rules.setSourceModel(&m_ruleList);
     connectRules();
     connectQuestions();
+    connectSettings();
     connect(&m_agent, &AgentClient::connectionsListed, &m_connections, &ConnectionLogModel::setEvents);
+    m_settingsClient.load();
 }
 
 void Backend::connectRules()
@@ -32,6 +35,26 @@ void Backend::connectQuestions()
     connect(&m_agent, &AgentClient::questionExpired, &m_questions, &QuestionQueue::remove);
     connect(&m_questions, &QuestionQueue::currentChanged, &m_prompt, &PromptChoices::showCurrentQuestion);
     connect(&m_prompt, &PromptChoices::answerRequested, &m_agent, &AgentClient::answerRule);
+}
+
+void Backend::connectSettings()
+{
+    connect(&m_settingsClient, &SettingsClient::settingsLoaded, &m_promptSettings, &PromptSettings::apply);
+    connect(&m_settingsClient, &SettingsClient::settingsLoaded, &m_daemonSettings, &DaemonSettingsModel::apply);
+    connect(&m_settingsClient, &SettingsClient::errorOccurred, &m_agent, &AgentClient::errorOccurred);
+    connect(&m_promptSettings, &PromptSettings::defaultsLoaded, &m_prompt, &PromptChoices::setDefaults);
+    connect(&m_promptSettings, &PromptSettings::defaultsChangeRequested, &m_settingsClient,
+            &SettingsClient::setPromptDefaults);
+    connect(&m_promptSettings, &PromptSettings::timeoutChangeRequested, &m_settingsClient,
+            &SettingsClient::setPromptTimeout);
+    connect(&m_promptSettings, &PromptSettings::quietPeriodChangeRequested, &m_settingsClient,
+            &SettingsClient::setQuietPeriod);
+    connect(&m_daemonSettings, &DaemonSettingsModel::defaultActionChangeRequested, &m_settingsClient,
+            &SettingsClient::setDefaultAction);
+    connect(&m_daemonSettings, &DaemonSettingsModel::logLevelChangeRequested, &m_settingsClient,
+            &SettingsClient::setLogLevel);
+    connect(&m_daemonSettings, &DaemonSettingsModel::interceptionChangeRequested, &m_settingsClient,
+            &SettingsClient::setInterception);
 }
 
 AgentClient *Backend::agent()
@@ -72,4 +95,19 @@ bool Backend::publishAppService(const QDBusConnection &bus)
 PromptChoices *Backend::prompt()
 {
     return &m_prompt;
+}
+
+PromptSettings *Backend::promptSettings()
+{
+    return &m_promptSettings;
+}
+
+DaemonSettingsModel *Backend::daemonSettings()
+{
+    return &m_daemonSettings;
+}
+
+SettingTerms *Backend::settingTerms()
+{
+    return &m_settingTerms;
 }

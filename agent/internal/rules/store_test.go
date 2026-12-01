@@ -7,6 +7,7 @@ import (
 	"testing"
 	"time"
 
+	"sailsnitch/agent/internal/daemonlink"
 	"sailsnitch/agent/internal/protocol"
 )
 
@@ -16,22 +17,27 @@ const (
 )
 
 type fakeDaemon struct {
-	store     *Store
+	link      *daemonlink.Link
 	replyCode protocol.NotificationReplyCode
 	silent    bool
 	received  []*protocol.Notification
 }
 
-func connectFakeDaemon(store *Store, replyCode protocol.NotificationReplyCode) *fakeDaemon {
-	daemon := &fakeDaemon{store: store, replyCode: replyCode}
-	store.Connect(daemon.receive)
+func newTestStore(changed func(), replyTimeout time.Duration) (*Store, *daemonlink.Link) {
+	link := daemonlink.New(replyTimeout, func() {})
+	return NewStore(link, changed), link
+}
+
+func connectFakeDaemon(link *daemonlink.Link, replyCode protocol.NotificationReplyCode) *fakeDaemon {
+	daemon := &fakeDaemon{link: link, replyCode: replyCode}
+	link.Connect(daemon.receive)
 	return daemon
 }
 
 func (d *fakeDaemon) receive(notification *protocol.Notification) error {
 	d.received = append(d.received, notification)
 	if !d.silent {
-		d.store.Acknowledge(&protocol.NotificationReply{Id: notification.GetId(), Code: d.replyCode, Data: "invalid rule"})
+		d.link.Acknowledge(&protocol.NotificationReply{Id: notification.GetId(), Code: d.replyCode, Data: "invalid rule"})
 	}
 	return nil
 }
@@ -45,10 +51,10 @@ func listedNames(store *Store) []string {
 }
 
 func TestChangesNeedTheDaemon(t *testing.T) {
-	store := NewStore(func() {}, testReplyTimeout)
+	store, _ := newTestStore(func() {}, testReplyTimeout)
 
-	if err := store.Set(&protocol.Rule{Name: "allow-curl"}); !errors.Is(err, ErrDaemonNotConnected) {
-		t.Fatalf("Set() error = %v, want ErrDaemonNotConnected", err)
+	if err := store.Set(&protocol.Rule{Name: "allow-curl"}); !errors.Is(err, daemonlink.ErrNotConnected) {
+		t.Fatalf("Set() error = %v, want daemonlink.ErrNotConnected", err)
 	}
 	if len(store.List()) != 0 {
 		t.Fatal("a rule the daemon never received is listed")
@@ -57,8 +63,8 @@ func TestChangesNeedTheDaemon(t *testing.T) {
 
 func TestConfirmedChangesAreApplied(t *testing.T) {
 	changes := 0
-	store := NewStore(func() { changes++ }, testReplyTimeout)
-	daemon := connectFakeDaemon(store, protocol.NotificationReplyCode_OK)
+	store, link := newTestStore(func() { changes++ }, testReplyTimeout)
+	daemon := connectFakeDaemon(link, protocol.NotificationReplyCode_OK)
 
 	if err := store.Set(&protocol.Rule{Name: "allow-curl"}); err != nil {
 		t.Fatal(err)
@@ -78,15 +84,15 @@ func TestConfirmedChangesAreApplied(t *testing.T) {
 }
 
 func TestRejectedChangesAreNotApplied(t *testing.T) {
-	store := NewStore(func() {}, testReplyTimeout)
+	store, link := newTestStore(func() {}, testReplyTimeout)
 	store.ReplaceAll([]*protocol.Rule{{Name: "allow-curl"}})
-	connectFakeDaemon(store, protocol.NotificationReplyCode_ERROR)
+	connectFakeDaemon(link, protocol.NotificationReplyCode_ERROR)
 
-	if err := store.Set(&protocol.Rule{Name: "../evil"}); !errors.Is(err, ErrDaemonRejected) {
-		t.Fatalf("Set() error = %v, want ErrDaemonRejected", err)
+	if err := store.Set(&protocol.Rule{Name: "../evil"}); !errors.Is(err, daemonlink.ErrRejected) {
+		t.Fatalf("Set() error = %v, want daemonlink.ErrRejected", err)
 	}
-	if err := store.Delete("allow-curl"); !errors.Is(err, ErrDaemonRejected) {
-		t.Fatalf("Delete() error = %v, want ErrDaemonRejected", err)
+	if err := store.Delete("allow-curl"); !errors.Is(err, daemonlink.ErrRejected) {
+		t.Fatalf("Delete() error = %v, want daemonlink.ErrRejected", err)
 	}
 
 	if names := listedNames(store); len(names) != 1 || names[0] != "allow-curl" {
@@ -95,12 +101,12 @@ func TestRejectedChangesAreNotApplied(t *testing.T) {
 }
 
 func TestUnconfirmedChangesTimeOut(t *testing.T) {
-	store := NewStore(func() {}, noReplyTimeout)
-	daemon := connectFakeDaemon(store, protocol.NotificationReplyCode_OK)
+	store, link := newTestStore(func() {}, noReplyTimeout)
+	daemon := connectFakeDaemon(link, protocol.NotificationReplyCode_OK)
 	daemon.silent = true
 
-	if err := store.Set(&protocol.Rule{Name: "allow-curl"}); !errors.Is(err, ErrNoDaemonReply) {
-		t.Fatalf("Set() error = %v, want ErrNoDaemonReply", err)
+	if err := store.Set(&protocol.Rule{Name: "allow-curl"}); !errors.Is(err, daemonlink.ErrNoReply) {
+		t.Fatalf("Set() error = %v, want daemonlink.ErrNoReply", err)
 	}
 	if len(store.List()) != 0 {
 		t.Fatal("a rule the daemon never confirmed is listed")

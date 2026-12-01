@@ -2,8 +2,12 @@ add_library(sailsnitch-backend STATIC
     agent/agentbusaddress.h
     agent/agentclient.cpp
     agent/agentclient.h
+    agent/agentcall.cpp
+    agent/agentcall.h
     agent/agenterrors.cpp
     agent/agenterrors.h
+    agent/settingsclient.cpp
+    agent/settingsclient.h
     apps/appicons.cpp
     apps/appicons.h
     apps/appidentity.cpp
@@ -54,8 +58,18 @@ add_library(sailsnitch-backend STATIC
     rules/rulematchcheck.h
     service/appservice.cpp
     service/appservice.h
+    settings/agentsettings.h
+    settings/daemonsettingsmodel.cpp
+    settings/daemonsettingsmodel.h
+    settings/promptsettings.cpp
+    settings/promptsettings.h
+    settings/settingsjson.cpp
+    settings/settingsjson.h
     terms/ruleterms.cpp
     terms/ruleterms.h
+    terms/settingterms.cpp
+    terms/settingterms.h
+    terms/termlist.h
     backend.cpp
     backend.h
 )

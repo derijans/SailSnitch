@@ -5,6 +5,7 @@ import (
 	"os/exec"
 	"regexp"
 	"sync"
+	"sync/atomic"
 
 	"google.golang.org/protobuf/encoding/protojson"
 
@@ -58,6 +59,7 @@ type Iptables struct {
 	bin6                  string
 	chains                SystemChains
 	bypassQueue           bool
+	intercepting          atomic.Bool
 	common.Common
 	config.Config
 
@@ -137,26 +139,35 @@ func IsAvailable() error {
 
 // EnableInterception adds fw rules to intercept connections.
 func (ipt *Iptables) EnableInterception() {
+	ipt.intercepting.Store(true)
+	ipt.addInterceptionRules()
+}
+
+// DisableInterception removes firewall rules to intercept outbound connections.
+func (ipt *Iptables) DisableInterception(logErrors bool) {
+	ipt.intercepting.Store(false)
+	ipt.removeInterceptionRules(logErrors)
+}
+
+// CleanRules deletes the rules we added.
+func (ipt *Iptables) CleanRules(logErrors bool) {
+	ipt.removeInterceptionRules(logErrors)
+	ipt.DeleteSystemRules(common.ForcedDelRules, common.BackupChains, logErrors)
+}
+
+func (ipt *Iptables) addInterceptionRules() {
 	if err4, err6 := ipt.QueueConnections(common.EnableRule, true); err4 != nil || err6 != nil {
 		log.Fatal("Error while running conntrack firewall rule: %s %s", err4, err6)
 	} else if err4, err6 = ipt.QueueDNSResponses(common.EnableRule, true); err4 != nil || err6 != nil {
 		log.Error("Error while running DNS firewall rule: %s %s", err4, err6)
 	}
-	// start monitoring firewall rules to intercept network traffic
 	ipt.NewRulesChecker(ipt.AreRulesLoaded, ipt.reloadRulesCallback)
 }
 
-// DisableInterception removes firewall rules to intercept outbound connections.
-func (ipt *Iptables) DisableInterception(logErrors bool) {
+func (ipt *Iptables) removeInterceptionRules(logErrors bool) {
 	ipt.StopCheckingRules()
 	ipt.QueueDNSResponses(!common.EnableRule, logErrors)
 	ipt.QueueConnections(!common.EnableRule, logErrors)
-}
-
-// CleanRules deletes the rules we added.
-func (ipt *Iptables) CleanRules(logErrors bool) {
-	ipt.DisableInterception(logErrors)
-	ipt.DeleteSystemRules(common.ForcedDelRules, common.BackupChains, logErrors)
 }
 
 // Serialize converts the configuration from json to protobuf

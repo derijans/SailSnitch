@@ -201,6 +201,8 @@ func (c *Client) reloadConfiguration(reload bool, newConfig *config.Config) {
 		log.Debug("[config] config.ProcMonMethod not changed")
 	}
 
+	firewall.KeepInterception(!newConfig.InterceptionDisabled)
+
 	// 3. load fw
 	reloadFw := false
 	if c.GetFirewallType() != newConfig.Firewall ||

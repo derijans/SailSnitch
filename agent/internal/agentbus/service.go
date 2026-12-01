@@ -13,11 +13,14 @@ import (
 	"google.golang.org/protobuf/encoding/protojson"
 	"google.golang.org/protobuf/proto"
 
+	"sailsnitch/agent/internal/daemonlink"
+	"sailsnitch/agent/internal/daemonsettings"
 	"sailsnitch/agent/internal/nemo"
 	"sailsnitch/agent/internal/prompt"
 	"sailsnitch/agent/internal/protocol"
 	"sailsnitch/agent/internal/recent"
 	"sailsnitch/agent/internal/rules"
+	"sailsnitch/agent/internal/settings"
 )
 
 // Bus address of the agent.
@@ -39,9 +42,20 @@ type Broker interface {
 
 // Service is the exported agent object. Every exported method is a D-Bus method.
 type Service struct {
-	broker Broker
-	rules  *rules.Store
-	events *recent.Events
+	broker         Broker
+	rules          *rules.Store
+	events         *recent.Events
+	settings       *settings.Store
+	daemonSettings *daemonsettings.Mirror
+}
+
+// Parts are the agent parts the bus service works with.
+type Parts struct {
+	Broker         Broker
+	Rules          *rules.Store
+	Events         *recent.Events
+	Settings       *settings.Store
+	DaemonSettings *daemonsettings.Mirror
 }
 
 // Target is where notification buttons send their calls.
@@ -50,8 +64,14 @@ func Target() nemo.ActionTarget {
 }
 
 // Export claims the bus name and exports the service.
-func Export(bus *dbus.Conn, broker Broker, store *rules.Store, events *recent.Events) error {
-	service := &Service{broker: broker, rules: store, events: events}
+func Export(bus *dbus.Conn, parts Parts) error {
+	service := &Service{
+		broker:         parts.Broker,
+		rules:          parts.Rules,
+		events:         parts.Events,
+		settings:       parts.Settings,
+		daemonSettings: parts.DaemonSettings,
+	}
 	if err := bus.Export(service, ObjectPath, Interface); err != nil {
 		return err
 	}
@@ -160,7 +180,7 @@ func busError(name string, err error) *dbus.Error {
 }
 
 func ruleChangeError(err error) *dbus.Error {
-	if errors.Is(err, rules.ErrDaemonRejected) {
+	if errors.Is(err, daemonlink.ErrRejected) {
 		return busError("RuleRejected", err)
 	}
 	return busError("DaemonUnavailable", err)

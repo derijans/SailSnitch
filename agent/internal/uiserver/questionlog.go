@@ -12,18 +12,23 @@ import (
 )
 
 func logAnsweredQuestion(ctx context.Context, connection *protocol.Connection, rule *protocol.Rule) {
-	logQuestion(ctx, connection, "answered",
-		slog.String("action", rule.GetAction()),
-		slog.String("duration", rule.GetDuration()),
-		slog.String("rule", rule.GetName()))
+	logQuestion(ctx, connection, "answered", ruleAttrs(rule)...)
 }
 
-func logUnansweredQuestion(ctx context.Context, connection *protocol.Connection, err error) {
-	if errors.Is(err, prompt.ErrRecentlyUnanswered) {
-		logQuestion(ctx, connection, "quiet_period")
-		return
+func ruleAttrs(rule *protocol.Rule) []slog.Attr {
+	return []slog.Attr{
+		slog.String("action", rule.GetAction()),
+		slog.String("duration", rule.GetDuration()),
+		slog.String("rule", rule.GetName()),
 	}
-	logQuestion(ctx, connection, "unanswered")
+}
+
+func logUnansweredQuestion(ctx context.Context, connection *protocol.Connection, err error, rule *protocol.Rule) {
+	outcome := "unanswered"
+	if errors.Is(err, prompt.ErrRecentlyUnanswered) {
+		outcome = "quiet_period"
+	}
+	logQuestion(ctx, connection, outcome, ruleAttrs(rule)...)
 }
 
 func logFailedQuestion(ctx context.Context, connection *protocol.Connection, err error) {

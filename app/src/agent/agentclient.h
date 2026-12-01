@@ -1,5 +1,6 @@
 #pragma once
 
+#include "agentcall.h"
 #include "connections/connection.h"
 #include "rules/rule.h"
 
@@ -7,10 +8,7 @@
 #include <QObject>
 #include <QVector>
 
-#include <functional>
-
 class QDBusError;
-class QDBusMessage;
 
 class AgentClient : public QObject
 {
@@ -40,10 +38,9 @@ signals:
     void rulesChanged();
 
 private:
-    using ReplyHandler = std::function<void(const QDBusMessage &reply)>;
-    using ErrorHandler = std::function<void(const QDBusError &error)>;
+    using ReplyHandler = AgentCall::ReplyHandler;
+    using ErrorHandler = AgentCall::ErrorHandler;
 
-    void subscribe(const QString &signalName, const char *forwardedSignal);
     void call(const QString &method, const QVariantList &arguments, ReplyHandler onReply);
     void call(const QString &method, const QVariantList &arguments, ReplyHandler onReply, ErrorHandler onError);
     void reportError(const QDBusError &error);

@@ -2,6 +2,7 @@
 
 #include "promptfields.h"
 #include "prompttargets.h"
+#include "settings/agentsettings.h"
 
 #include <QObject>
 #include <QStringList>
@@ -46,6 +47,7 @@ public:
     Q_INVOKABLE void answer();
 
     void showCurrentQuestion();
+    void setDefaults(const PromptDefaults &defaults);
 
 signals:
     void changed();
@@ -56,10 +58,12 @@ private:
     [[nodiscard]] bool selectsProcess() const;
     [[nodiscard]] bool durationAllowed(const QString &duration) const;
     [[nodiscard]] bool offersField(const QString &field) const;
+    [[nodiscard]] int indexOfTarget(const QString &target) const;
     void resetSelection();
     void keepSelectionConsistent();
 
     const QuestionQueue *m_questions;
+    PromptDefaults m_defaults;
     QVariantList m_actions;
     QVariantList m_durationTerms;
     QString m_token;

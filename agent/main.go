@@ -12,6 +12,7 @@ import (
 	"log/slog"
 	"os"
 	"os/signal"
+	"path/filepath"
 	"syscall"
 	"time"
 
@@ -19,6 +20,8 @@ import (
 	"google.golang.org/grpc"
 
 	"sailsnitch/agent/internal/agentbus"
+	"sailsnitch/agent/internal/daemonlink"
+	"sailsnitch/agent/internal/daemonsettings"
 	"sailsnitch/agent/internal/desktop"
 	"sailsnitch/agent/internal/nemo"
 	"sailsnitch/agent/internal/peercred"
@@ -26,6 +29,7 @@ import (
 	"sailsnitch/agent/internal/protocol"
 	"sailsnitch/agent/internal/recent"
 	"sailsnitch/agent/internal/rules"
+	"sailsnitch/agent/internal/settings"
 	"sailsnitch/agent/internal/uiserver"
 )
 
@@ -33,28 +37,21 @@ const (
 	daemonUID           = 0
 	daemonReplyTimeout  = 5 * time.Second
 	recentEventCapacity = 250
+	settingsDirectory   = "sailsnitch-agent"
+	settingsFileName    = "settings.json"
 )
 
-type options struct {
-	socketPath    string
-	promptTimeout time.Duration
-	quietPeriod   time.Duration
-}
-
 func main() {
-	var opts options
-	flag.StringVar(&opts.socketPath, "socket", "/run/sailsnitch/ui.sock", "UI socket the daemon connects to")
-	flag.DurationVar(&opts.promptTimeout, "prompt-timeout", 30*time.Second, "how long a prompt waits before the daemon default action applies")
-	flag.DurationVar(&opts.quietPeriod, "unanswered-quiet-period", 30*time.Second, "how long an unanswered question gets the default action without a new prompt")
+	socketPath := flag.String("socket", "/run/sailsnitch/ui.sock", "UI socket the daemon connects to")
 	flag.Parse()
 
-	if err := run(opts); err != nil {
+	if err := run(*socketPath); err != nil {
 		slog.Error("agent stopped", "error", err)
 		os.Exit(1)
 	}
 }
 
-func run(opts options) error {
+func run(socketPath string) error {
 	ctx, stop := signal.NotifyContext(context.Background(), syscall.SIGINT, syscall.SIGTERM)
 	defer stop()
 
@@ -65,26 +62,59 @@ func run(opts options) error {
 	defer bus.Close()
 
 	signals := agentbus.NewSignals(bus)
-	store := rules.NewStore(signals.RulesChanged, daemonReplyTimeout)
-	events := recent.NewEvents(recentEventCapacity)
+	agentSettings, err := loadSettings(signals.SettingsChanged)
+	if err != nil {
+		return err
+	}
+	daemon := daemonlink.New(daemonReplyTimeout, signals.SettingsChanged)
+	parts := uiserver.Parts{
+		Defaults:       agentSettings,
+		Rules:          rules.NewStore(daemon, signals.RulesChanged),
+		Events:         recent.NewEvents(recentEventCapacity),
+		Daemon:         daemon,
+		DaemonSettings: daemonsettings.NewMirror(daemon, signals.SettingsChanged),
+	}
 	targets := nemo.ActionTargets{Answers: agentbus.Target(), Details: agentbus.AppTarget()}
-	notifier := nemo.NewNotifier(bus, targets, desktop.NewNames(), opts.promptTimeout)
-	broker := prompt.NewBroker(prompt.Presenters{notifier, signals}, opts.promptTimeout, opts.quietPeriod)
-	if err := agentbus.Export(bus, broker, store, events); err != nil {
+	notifier := nemo.NewNotifier(bus, targets, desktop.NewNames())
+	broker := prompt.NewBroker(prompt.Presenters{notifier, signals}, agentSettings)
+	parts.Asker = broker
+	if err := agentbus.Export(bus, agentbus.Parts{
+		Broker:         broker,
+		Rules:          parts.Rules,
+		Events:         parts.Events,
+		Settings:       agentSettings,
+		DaemonSettings: parts.DaemonSettings,
+	}); err != nil {
 		return fmt.Errorf("export %s: %w", agentbus.ServiceName, err)
 	}
 
-	listener, err := peercred.Listen(opts.socketPath, daemonUID)
+	return serveDaemon(ctx, socketPath, uiserver.New(parts))
+}
+
+func loadSettings(changed func()) (*settings.Store, error) {
+	configDirectory, err := os.UserConfigDir()
 	if err != nil {
-		return fmt.Errorf("listen on %s: %w", opts.socketPath, err)
+		return nil, fmt.Errorf("find the settings directory: %w", err)
+	}
+	store := settings.NewStore(filepath.Join(configDirectory, settingsDirectory, settingsFileName), changed)
+	if err := store.Load(); err != nil {
+		slog.Warn("using the standard settings", "error", err)
+	}
+	return store, nil
+}
+
+func serveDaemon(ctx context.Context, socketPath string, service *uiserver.Server) error {
+	listener, err := peercred.Listen(socketPath, daemonUID)
+	if err != nil {
+		return fmt.Errorf("listen on %s: %w", socketPath, err)
 	}
 	server := grpc.NewServer()
-	protocol.RegisterUIServer(server, uiserver.New(broker, store, events))
+	protocol.RegisterUIServer(server, service)
 	go func() {
 		<-ctx.Done()
 		server.GracefulStop()
 	}()
 
-	slog.Info("agent ready", "socket", opts.socketPath, "prompt_timeout", opts.promptTimeout)
+	slog.Info("agent ready", "socket", socketPath)
 	return server.Serve(listener)
 }

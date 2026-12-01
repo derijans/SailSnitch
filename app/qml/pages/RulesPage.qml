@@ -29,6 +29,10 @@ Page {
 
         PullDownMenu {
             MenuItem {
+                text: qsTr("Settings")
+                onClicked: pageStack.push(Qt.resolvedUrl("SettingsPage.qml"))
+            }
+            MenuItem {
                 text: qsTr("Connections")
                 onClicked: pageStack.push(Qt.resolvedUrl("ConnectionsPage.qml"))
             }

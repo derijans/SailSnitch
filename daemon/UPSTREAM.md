@@ -49,9 +49,25 @@ The UI is `sailsnitch-agent`, running as the session user, while the daemon runs
 
 - The daemon connects to the UI socket only if `SO_PEERCRED` shows a session uid (100000 to 499999).
 - Rule names must match `^[A-Za-z0-9][A-Za-z0-9._-]{0,127}$` in `rule.Deserialize`, `Loader.Add`, `Replace` and `Delete`. Upstream joined the name into `<rules dir>/<name>.json`, so `../` names wrote or deleted any file as root.
-- The UI may only enable or disable interception and add, change, enable, disable or delete rules. `CHANGE_CONFIG` (log file and rules paths), `TASK_START`, `TASK_STOP` and `RELOAD_FW_RULES` are refused. The UI-driven task packages `tasks/nodemonitor`, `tasks/pidmonitor` and `tasks/socketsmonitor` are removed.
+- The UI may only enable or disable interception, add, change, enable, disable or delete rules, and change the settings listed in "Settings from the UI". A full `CHANGE_CONFIG` (log file and rules paths), `TASK_START`, `TASK_STOP` and `RELOAD_FW_RULES` are refused. The UI-driven task packages `tasks/nodemonitor`, `tasks/pidmonitor` and `tasks/socketsmonitor` are removed.
 - `Connection.Serialize` no longer sends the process environment or working directory, which the session user cannot read for other users' processes. It sends `app_identity`, `app_verified` and `app_permissions` (new `ui.proto` fields 15 to 17).
 - New default rule `000-allow-system-services`: allow verified system services (`app.identity` matches `^unit:`).
+
+### Settings from the UI (new)
+
+The SailSnitch app's Settings page changes a few daemon settings through the agent. The UI is still unprivileged, so only these changes are accepted:
+
+- `CHANGE_CONFIG` is accepted again in a restricted form (`ui/settings_change.go`). `Data` must be one JSON object with only these keys:
+  - `DefaultAction` (`allow`, `deny` or `reject`): the action while no UI is connected. Saved.
+  - `LogLevel` (0 to 4, debug to error). Saved.
+  - `ConnectedDefaultAction` (`allow`, `deny` or `reject`): the action while the UI is connected but gives no answer, for example over the question limits. Applied, not saved. Upstream sets this value only from the Subscribe reply.
+  - Unknown keys, repeated keys, an empty object, data after the object, and more than 1 KiB are refused. Upstream replaced the whole configuration, including the log file and rules paths, so a UI could make the root daemon write anywhere.
+- Saved keys are merged into the configuration file by `config.SaveFields`. Every other key stays as it is. The file is written to a temporary file in the same directory, keeps its mode, and is renamed over the old file. The new configuration applies before the reply.
+- **Firewall off persists.** `ENABLE_INTERCEPTION` and `DISABLE_INTERCEPTION` save the new configuration key `InterceptionDisabled`. `firewall.KeepInterception` keeps the choice for every later `Init` and `Reload`, so a daemon restart or reboot leaves interception off. In upstream, interception came back on with every firewall start.
+- The iptables backend remembers whether interception is on. Its rules checker and system-rules reload no longer add the interception rules back while interception is off. `CleanRules` removes the rules without changing that state.
+- `ClientConfig.IsFirewallRunning` reports whether interception is on. Upstream reported only that the backend was started, so it stayed true after the UI stopped interception.
+- `firewall.EnableInterception` and `firewall.DisableInterception` are replaced by `firewall.KeepInterception`.
+- The permitted UI actions are a `switch` in `permittedNotification` instead of a map, because the map built an initialisation cycle through the configuration reload.
 
 ### Concurrent questions (new)
 

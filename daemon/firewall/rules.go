@@ -74,6 +74,7 @@ func Init(fwType, configPath, monitorInterval string, bypassQueue bool, qNum uin
 	}
 	fw.Stop()
 	fw.Init(qNum, configPath, monitorInterval, bypassQueue)
+	keepInterceptionOffAfterInit()
 	if confError {
 		log.Error("Firewall error: the default configuration seem to be outdated (default-config.json). Get latest configuration from github.")
 	}
@@ -117,24 +118,6 @@ func Reload(fwtype, configPath, monitorInterval string, bypassQueue bool, queueN
 func ReloadSystemRules() {
 	fw.DeleteSystemRules(!common.ForcedDelRules, common.RestoreChains, true)
 	fw.AddSystemRules(common.ReloadRules, common.BackupChains)
-}
-
-// EnableInterception removes the rules to intercept outbound connections.
-func EnableInterception() error {
-	if fw == nil {
-		return fmt.Errorf("firewall not initialized when trying to enable interception, report please")
-	}
-	fw.EnableInterception()
-	return nil
-}
-
-// DisableInterception removes the rules to intercept outbound connections.
-func DisableInterception() error {
-	if fw == nil {
-		return fmt.Errorf("firewall not initialized when trying to disable interception, report please")
-	}
-	fw.DisableInterception(true)
-	return nil
 }
 
 // Stop deletes the firewall rules, allowing network traffic.

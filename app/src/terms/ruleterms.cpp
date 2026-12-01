@@ -1,6 +1,7 @@
 #include "ruleterms.h"
 
 #include "rules/rulematch.h"
+#include "termlist.h"
 
 #include <QCoreApplication>
 #include <QVariantMap>
@@ -9,10 +10,9 @@
 
 namespace {
 
-struct Term {
-    const char *key;
-    const char *text;
-};
+using TermList::Term;
+
+constexpr const char *termContext = "RuleTerms";
 
 constexpr Term allowTerm{"allow", QT_TRANSLATE_NOOP("RuleTerms", "Allow")};
 constexpr Term denyTerm{"deny", QT_TRANSLATE_NOOP("RuleTerms", "Deny")};
@@ -55,11 +55,6 @@ constexpr std::array<Term, FirstCount + MiddleCount + LastCount> joined(const st
 constexpr auto answerDurationTerms = joined(std::array{onceTerm}, timedTerms, std::array{untilRestartTerm, alwaysTerm});
 constexpr auto ruleDurationTerms = joined(std::array<Term, 0>{}, timedTerms, std::array{untilRestartTerm, alwaysTerm});
 
-QString translated(const Term &term)
-{
-    return QCoreApplication::translate("RuleTerms", term.text);
-}
-
 QVariantList protocolChoices()
 {
     QVariantList list{QVariantMap{
@@ -72,39 +67,16 @@ QVariantList protocolChoices()
     return list;
 }
 
-template <std::size_t TermCount>
-QVariantList choices(const std::array<Term, TermCount> &terms)
-{
-    QVariantList list;
-    for (const Term &term : terms) {
-        list.append(QVariantMap{
-            {QStringLiteral("key"), QLatin1String(term.key)},
-            {QStringLiteral("text"), translated(term)},
-        });
-    }
-    return list;
-}
-
-template <std::size_t TermCount>
-QHash<QString, QString> textsByKey(const std::array<Term, TermCount> &terms)
-{
-    QHash<QString, QString> texts;
-    for (const Term &term : terms) {
-        texts.insert(QLatin1String(term.key), translated(term));
-    }
-    return texts;
-}
-
 }
 
 RuleTerms::RuleTerms(QObject *parent)
     : QObject(parent)
-    , m_answerDurations(choices(answerDurationTerms))
-    , m_ruleActions(choices(ruleActionTerms))
-    , m_ruleDurations(choices(ruleDurationTerms))
+    , m_answerDurations(TermList::choices(termContext, answerDurationTerms))
+    , m_ruleActions(TermList::choices(termContext, ruleActionTerms))
+    , m_ruleDurations(TermList::choices(termContext, ruleDurationTerms))
     , m_protocols(protocolChoices())
-    , m_actionTexts(textsByKey(ruleActionTerms))
-    , m_durationTexts(textsByKey(answerDurationTerms))
+    , m_actionTexts(TermList::textsByKey(termContext, ruleActionTerms))
+    , m_durationTexts(TermList::textsByKey(termContext, answerDurationTerms))
 {
 }
 

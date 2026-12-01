@@ -18,7 +18,7 @@ class PromptChoicesTest : public QObject
 private slots:
     void init();
     void cleanup();
-    void defaultsToDenyOnceForThisApp();
+    void defaultsToDenyFor12HoursForThisApp();
     void offersOpenSnitchTargetsForTheQuestion();
     void offersEachParentDomainWithTwoLabels();
     void marksTargetsThatCoverAllApps();
@@ -29,6 +29,9 @@ private slots:
     void ignoresUnknownChoices();
     void resetsSelectionOnlyForANewQuestion();
     void answersNothingWithoutQuestion();
+    void startsFromTheSavedDefaults();
+    void fallsBackToThisAppWithoutTheDefaultTarget();
+    void appliesNewDefaultsFromTheNextQuestion();
 
 private:
     void ask(const QString &token, const QuestionDetails &details);
@@ -129,14 +132,14 @@ QStringList PromptChoicesTest::enabledDurations() const
     return enabled;
 }
 
-void PromptChoicesTest::defaultsToDenyOnceForThisApp()
+void PromptChoicesTest::defaultsToDenyFor12HoursForThisApp()
 {
     ask(QStringLiteral("t1"), browserQuestion());
 
     const QJsonObject answer = answered();
 
     QCOMPARE(answer.value(QLatin1String("action")).toString(), QStringLiteral("deny"));
-    QCOMPARE(answer.value(QLatin1String("duration")).toString(), QStringLiteral("once"));
+    QCOMPARE(answer.value(QLatin1String("duration")).toString(), QStringLiteral("12h"));
     QCOMPARE(answer.value(QLatin1String("target")).toString(), QStringLiteral("app"));
     QVERIFY(!answer.contains(QLatin1String("domain")));
     QVERIFY(!answer.contains(QLatin1String("alsoMatch")));
@@ -261,7 +264,7 @@ void PromptChoicesTest::ignoresUnknownChoices()
     m_choices->setFieldChecked(QStringLiteral("process.path"), true);
 
     QCOMPARE(m_choices->action(), QStringLiteral("deny"));
-    QCOMPARE(m_choices->duration(), QStringLiteral("once"));
+    QCOMPARE(m_choices->duration(), QStringLiteral("12h"));
     QCOMPARE(m_choices->targetIndex(), 0);
     QVERIFY(m_choices->checkedFields().isEmpty());
 }
@@ -286,6 +289,47 @@ void PromptChoicesTest::answersNothingWithoutQuestion()
     m_choices->answer();
 
     QCOMPARE(answerRequested.count(), 0);
+}
+
+void PromptChoicesTest::startsFromTheSavedDefaults()
+{
+    m_choices->setDefaults({QStringLiteral("allow"), QStringLiteral("15m"), QStringLiteral("dest.ip"),
+                            {QStringLiteral("dest.port"), QStringLiteral("process.hash.md5")}});
+    ask(QStringLiteral("t1"), browserQuestion());
+
+    const QJsonObject answer = answered();
+
+    QCOMPARE(answer.value(QLatin1String("action")).toString(), QStringLiteral("allow"));
+    QCOMPARE(answer.value(QLatin1String("duration")).toString(), QStringLiteral("15m"));
+    QCOMPARE(answer.value(QLatin1String("target")).toString(), QStringLiteral("dest.ip"));
+    QCOMPARE(answer.value(QLatin1String("alsoMatch")).toArray(), QJsonArray{QStringLiteral("dest.port")});
+}
+
+void PromptChoicesTest::fallsBackToThisAppWithoutTheDefaultTarget()
+{
+    m_choices->setDefaults({QStringLiteral("reject"), QStringLiteral("always"), QStringLiteral("dest.host"),
+                            {QStringLiteral("dest.host"), QStringLiteral("user.id")}});
+    QuestionDetails withoutHost = browserQuestion();
+    withoutHost.connection.destinationHost.clear();
+    ask(QStringLiteral("t1"), withoutHost);
+
+    const QJsonObject answer = answered();
+
+    QCOMPARE(answer.value(QLatin1String("target")).toString(), QStringLiteral("app"));
+    QCOMPARE(answer.value(QLatin1String("duration")).toString(), QStringLiteral("always"));
+    QCOMPARE(answer.value(QLatin1String("alsoMatch")).toArray(), QJsonArray{QStringLiteral("user.id")});
+}
+
+void PromptChoicesTest::appliesNewDefaultsFromTheNextQuestion()
+{
+    ask(QStringLiteral("t1"), browserQuestion());
+    m_choices->setDefaults({QStringLiteral("allow"), QStringLiteral("once"), QStringLiteral("app"), {}});
+    QCOMPARE(m_choices->action(), QStringLiteral("deny"));
+
+    ask(QStringLiteral("t2"), browserQuestion());
+    m_queue->remove(QStringLiteral("t1"));
+
+    QCOMPARE(m_choices->action(), QStringLiteral("allow"));
 }
 
 QTEST_GUILESS_MAIN(PromptChoicesTest)

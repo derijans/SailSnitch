@@ -18,6 +18,14 @@ const (
 	noQuietPeriod = 0
 )
 
+type testTiming struct {
+	timeout time.Duration
+	quiet   time.Duration
+}
+
+func (t *testTiming) PromptTimeout() time.Duration { return t.timeout }
+func (t *testTiming) QuietPeriod() time.Duration   { return t.quiet }
+
 type recordingPresenter struct {
 	presented chan Question
 	withdrawn atomic.Int32
@@ -63,7 +71,7 @@ func browserTo(host string) *protocol.Connection {
 
 func TestAnswerByTokenResolvesTheQuestion(t *testing.T) {
 	presenter := newRecordingPresenter()
-	broker := NewBroker(presenter, testTimeout, noQuietPeriod)
+	broker := NewBroker(presenter, &testTiming{timeout: testTimeout, quiet: noQuietPeriod})
 
 	result := askAsync(broker, browserTo("jolla.com"))
 	question := presenter.next(t)
@@ -81,7 +89,7 @@ func TestAnswerByTokenResolvesTheQuestion(t *testing.T) {
 
 func TestTokenWorksOnlyOnce(t *testing.T) {
 	presenter := newRecordingPresenter()
-	broker := NewBroker(presenter, testTimeout, noQuietPeriod)
+	broker := NewBroker(presenter, &testTiming{timeout: testTimeout, quiet: noQuietPeriod})
 	result := askAsync(broker, browserTo("jolla.com"))
 	question := presenter.next(t)
 
@@ -95,7 +103,7 @@ func TestTokenWorksOnlyOnce(t *testing.T) {
 
 func TestUnansweredQuestionTimesOut(t *testing.T) {
 	presenter := newRecordingPresenter()
-	broker := NewBroker(presenter, 50*time.Millisecond, noQuietPeriod)
+	broker := NewBroker(presenter, &testTiming{timeout: 50 * time.Millisecond, quiet: noQuietPeriod})
 
 	_, _, err := broker.Ask(context.Background(), browserTo("jolla.com"))
 
@@ -109,7 +117,7 @@ func TestUnansweredQuestionTimesOut(t *testing.T) {
 
 func TestIdenticalQuestionsShareOnePrompt(t *testing.T) {
 	presenter := newRecordingPresenter()
-	broker := NewBroker(presenter, testTimeout, noQuietPeriod)
+	broker := NewBroker(presenter, &testTiming{timeout: testTimeout, quiet: noQuietPeriod})
 
 	first := askAsync(broker, browserTo("jolla.com"))
 	question := presenter.next(t)
@@ -129,7 +137,7 @@ func TestIdenticalQuestionsShareOnePrompt(t *testing.T) {
 
 func TestAppHasOnlyOneOpenPrompt(t *testing.T) {
 	presenter := newRecordingPresenter()
-	broker := NewBroker(presenter, testTimeout, noQuietPeriod)
+	broker := NewBroker(presenter, &testTiming{timeout: testTimeout, quiet: noQuietPeriod})
 
 	askAsync(broker, browserTo("jolla.com"))
 	first := presenter.next(t)

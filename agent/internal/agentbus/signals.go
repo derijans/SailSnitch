@@ -11,8 +11,9 @@ import (
 )
 
 const (
-	questionAskedSignal = Interface + ".QuestionAsked"
-	rulesChangedSignal  = Interface + ".RulesChanged"
+	questionAskedSignal   = Interface + ".QuestionAsked"
+	rulesChangedSignal    = Interface + ".RulesChanged"
+	settingsChangedSignal = Interface + ".SettingsChanged"
 )
 
 // Signals announces agent events to the SailSnitch app.
@@ -40,4 +41,9 @@ func (s *Signals) emit(signal string, values ...any) {
 	if err := s.bus.Emit(ObjectPath, signal, values...); err != nil {
 		slog.Warn("emit signal", "signal", signal, "error", err)
 	}
+}
+
+// SettingsChanged tells the app to reload the settings.
+func (s *Signals) SettingsChanged() {
+	s.emit(settingsChangedSignal)
 }

@@ -10,8 +10,7 @@
 
 namespace {
 
-const QString defaultAction = QStringLiteral("deny");
-const QString defaultDuration = QStringLiteral("once");
+const QString onceDuration = QStringLiteral("once");
 const QStringList durationsOutlivingProcess{QStringLiteral("until restart"), QStringLiteral("always")};
 const QString allowAction = QStringLiteral("allow");
 const QString alwaysDuration = QStringLiteral("always");
@@ -30,8 +29,8 @@ PromptChoices::PromptChoices(const QuestionQueue &questions, const RuleTerms &te
     , m_questions(&questions)
     , m_actions(terms.ruleActions())
     , m_durationTerms(terms.answerDurations())
-    , m_action(defaultAction)
-    , m_duration(defaultDuration)
+    , m_action(m_defaults.action)
+    , m_duration(m_defaults.duration)
 {
 }
 
@@ -195,18 +194,36 @@ bool PromptChoices::offersField(const QString &field) const
                        [&field](const FieldChoice &choice) { return choice.field == field; });
 }
 
+void PromptChoices::setDefaults(const PromptDefaults &defaults)
+{
+    m_defaults = defaults;
+}
+
 void PromptChoices::resetSelection()
 {
-    m_action = defaultAction;
-    m_duration = defaultDuration;
-    m_targetIndex = 0;
+    m_action = hasKey(m_actions, m_defaults.action) ? m_defaults.action : PromptDefaults{}.action;
+    m_duration = hasKey(m_durationTerms, m_defaults.duration) ? m_defaults.duration : onceDuration;
+    m_targetIndex = std::max(0, indexOfTarget(m_defaults.target));
     m_checkedFields.clear();
+    for (const QString &field : m_defaults.alsoMatch) {
+        if (offersField(field)) {
+            m_checkedFields.append(field);
+        }
+    }
+    keepSelectionConsistent();
+}
+
+int PromptChoices::indexOfTarget(const QString &target) const
+{
+    const auto *const found = std::find_if(m_targets.cbegin(), m_targets.cend(),
+                                    [&target](const TargetChoice &choice) { return choice.target == target; });
+    return found == m_targets.cend() ? -1 : static_cast<int>(std::distance(m_targets.cbegin(), found));
 }
 
 void PromptChoices::keepSelectionConsistent()
 {
     m_checkedFields.removeAll(selectedTarget().target);
     if (!durationAllowed(m_duration)) {
-        m_duration = defaultDuration;
+        m_duration = onceDuration;
     }
 }

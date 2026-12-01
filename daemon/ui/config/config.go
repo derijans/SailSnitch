@@ -85,9 +85,10 @@ type Config struct {
 	Stats             statistics.StatsConfig `json:"Stats"`
 	TasksOptions      TasksOptions           `json:"Tasks"`
 
-	InterceptUnknown bool `json:"InterceptUnknown"`
-	LogUTC           bool `json:"LogUTC"`
-	LogMicro         bool `json:"LogMicro"`
+	InterceptUnknown     bool `json:"InterceptUnknown"`
+	InterceptionDisabled bool `json:"InterceptionDisabled"`
+	LogUTC               bool `json:"LogUTC"`
+	LogMicro             bool `json:"LogMicro"`
 }
 
 // Parse determines if the given configuration is ok.

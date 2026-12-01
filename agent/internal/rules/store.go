@@ -7,14 +7,14 @@ package rules
 import (
 	"sort"
 	"sync"
-	"time"
 
+	"sailsnitch/agent/internal/daemonlink"
 	"sailsnitch/agent/internal/protocol"
 )
 
 // Store is the rule list the UI shows and edits.
 type Store struct {
-	daemon  *daemonLink
+	daemon  *daemonlink.Link
 	clock   expiryClock
 	changed func()
 
@@ -22,26 +22,15 @@ type Store struct {
 	rules map[string]*protocol.Rule
 }
 
-// NewStore returns an empty store. changed is called after every change.
-// A change fails when the daemon does not confirm it within replyTimeout.
-func NewStore(changed func(), replyTimeout time.Duration) *Store {
+// NewStore returns an empty store that sends changes over daemon. changed
+// is called after every change.
+func NewStore(daemon *daemonlink.Link, changed func()) *Store {
 	return &Store{
-		daemon:  newDaemonLink(replyTimeout),
+		daemon:  daemon,
 		clock:   systemClock(),
 		changed: changed,
 		rules:   make(map[string]*protocol.Rule),
 	}
-}
-
-// Connect makes send the way changes reach the daemon until disconnect is
-// called. A newer connection stays in place when an older one disconnects.
-func (s *Store) Connect(send Sender) (disconnect func()) {
-	return s.daemon.connect(send)
-}
-
-// Acknowledge passes the daemon's reply to the change waiting for it.
-func (s *Store) Acknowledge(reply *protocol.NotificationReply) {
-	s.daemon.acknowledge(reply)
 }
 
 // ReplaceAll replaces the copy with the daemon's rules.
@@ -82,7 +71,7 @@ func (s *Store) List() []*protocol.Rule {
 // Set adds or replaces a rule in the daemon.
 func (s *Store) Set(rule *protocol.Rule) error {
 	s.startLifetime(rule)
-	if err := s.daemon.request(protocol.Action_CHANGE_RULE, rule); err != nil {
+	if err := s.daemon.Request(&protocol.Notification{Type: protocol.Action_CHANGE_RULE, Rules: []*protocol.Rule{rule}}); err != nil {
 		return err
 	}
 	s.Remember(rule)
@@ -91,7 +80,7 @@ func (s *Store) Set(rule *protocol.Rule) error {
 
 // Delete removes a rule from the daemon.
 func (s *Store) Delete(name string) error {
-	if err := s.daemon.request(protocol.Action_DELETE_RULE, &protocol.Rule{Name: name}); err != nil {
+	if err := s.daemon.Request(&protocol.Notification{Type: protocol.Action_DELETE_RULE, Rules: []*protocol.Rule{{Name: name}}}); err != nil {
 		return err
 	}
 	s.mu.Lock()

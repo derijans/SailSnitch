@@ -12,17 +12,28 @@ type notificationHandler func(c *Client, stream protocol.UI_NotificationsClient,
 
 // The UI runs as the unprivileged session user. Actions that make the root
 // daemon write files, run tasks, or load firewall rules are not accepted.
-var permittedNotifications = map[protocol.Action]notificationHandler{
-	protocol.Action_ENABLE_INTERCEPTION:  (*Client).handleActionEnableInterception,
-	protocol.Action_DISABLE_INTERCEPTION: (*Client).handleActionDisableInterception,
-	protocol.Action_ENABLE_RULE:          (*Client).handleActionEnableRule,
-	protocol.Action_DISABLE_RULE:         (*Client).handleActionDisableRule,
-	protocol.Action_DELETE_RULE:          (*Client).handleActionDeleteRule,
-	protocol.Action_CHANGE_RULE:          (*Client).handleActionChangeRule,
+func permittedNotification(action protocol.Action) (notificationHandler, bool) {
+	switch action {
+	case protocol.Action_CHANGE_CONFIG:
+		return (*Client).handleActionChangeConfig, true
+	case protocol.Action_ENABLE_INTERCEPTION:
+		return (*Client).handleActionEnableInterception, true
+	case protocol.Action_DISABLE_INTERCEPTION:
+		return (*Client).handleActionDisableInterception, true
+	case protocol.Action_ENABLE_RULE:
+		return (*Client).handleActionEnableRule, true
+	case protocol.Action_DISABLE_RULE:
+		return (*Client).handleActionDisableRule, true
+	case protocol.Action_DELETE_RULE:
+		return (*Client).handleActionDeleteRule, true
+	case protocol.Action_CHANGE_RULE:
+		return (*Client).handleActionChangeRule, true
+	}
+	return nil, false
 }
 
 func (c *Client) handleNotification(stream protocol.UI_NotificationsClient, ntf *protocol.Notification) {
-	handle, permitted := permittedNotifications[ntf.Type]
+	handle, permitted := permittedNotification(ntf.Type)
 	if !permitted {
 		c.sendNotificationReply(stream, ntf.Type, ntf.Id, "", fmt.Errorf("action %s is not permitted for the UI", ntf.Type))
 		return

@@ -75,7 +75,9 @@ func (ipt *Iptables) reloadRulesCallback() {
 	log.Important("firewall rules changed, reloading")
 	ipt.CleanRules(false)
 	ipt.AddSystemRules(common.ReloadRules, common.BackupChains)
-	ipt.EnableInterception()
+	if ipt.intercepting.Load() {
+		ipt.addInterceptionRules()
+	}
 }
 
 // preloadConfCallback gets called before the fw configuration is reloaded

@@ -1,6 +1,7 @@
 #pragma once
 
 #include "agent/agentclient.h"
+#include "agent/settingsclient.h"
 #include "apps/appicons.h"
 #include "apps/appnames.h"
 #include "connections/connectionlogmodel.h"
@@ -10,7 +11,10 @@
 #include "rules/rulefiltermodel.h"
 #include "rules/rulelistmodel.h"
 #include "service/appservice.h"
+#include "settings/daemonsettingsmodel.h"
+#include "settings/promptsettings.h"
 #include "terms/ruleterms.h"
+#include "terms/settingterms.h"
 
 #include <QObject>
 
@@ -24,6 +28,9 @@ class Backend : public QObject
     Q_PROPERTY(QuestionQueue *questions READ questions CONSTANT)
     Q_PROPERTY(PromptChoices *prompt READ prompt CONSTANT)
     Q_PROPERTY(RuleTerms *terms READ terms CONSTANT)
+    Q_PROPERTY(PromptSettings *promptSettings READ promptSettings CONSTANT)
+    Q_PROPERTY(DaemonSettingsModel *daemonSettings READ daemonSettings CONSTANT)
+    Q_PROPERTY(SettingTerms *settingTerms READ settingTerms CONSTANT)
 
 public:
     explicit Backend(const QDBusConnection &bus, QObject *parent = nullptr);
@@ -35,22 +42,30 @@ public:
     QuestionQueue *questions();
     PromptChoices *prompt();
     RuleTerms *terms();
+    PromptSettings *promptSettings();
+    DaemonSettingsModel *daemonSettings();
+    SettingTerms *settingTerms();
 
     bool publishAppService(const QDBusConnection &bus);
 
 private:
     void connectRules();
     void connectQuestions();
+    void connectSettings();
 
     AppNames m_appNames;
     AppIcons m_appIcons;
     RuleTerms m_terms;
+    SettingTerms m_settingTerms;
     AgentClient m_agent;
+    SettingsClient m_settingsClient;
     RuleListModel m_ruleList;
     RuleFilterModel m_rules;
     RuleEditor m_ruleEditor;
     ConnectionLogModel m_connections;
     QuestionQueue m_questions;
     PromptChoices m_prompt;
+    PromptSettings m_promptSettings;
+    DaemonSettingsModel m_daemonSettings;
     AppService m_appService;
 };

@@ -33,7 +33,7 @@ type Presenter interface {
 // went unanswered is not asked again during its quiet period.
 type Broker struct {
 	presenter  Presenter
-	timeout    time.Duration
+	timing     Timing
 	unanswered *unansweredQuestions
 
 	mu       sync.Mutex
@@ -48,13 +48,13 @@ type pendingQuestion struct {
 	answer   Answer
 }
 
-// NewBroker returns a broker that waits at most timeout for each answer and
-// keeps an unanswered question quiet for quietPeriod.
-func NewBroker(presenter Presenter, timeout, quietPeriod time.Duration) *Broker {
+// NewBroker returns a broker that waits for each answer and keeps an
+// unanswered question quiet as long as timing says.
+func NewBroker(presenter Presenter, timing Timing) *Broker {
 	return &Broker{
 		presenter:  presenter,
-		timeout:    timeout,
-		unanswered: newUnansweredQuestions(quietPeriod),
+		timing:     timing,
+		unanswered: newUnansweredQuestions(timing.QuietPeriod),
 		byKey:      make(map[string]*pendingQuestion),
 		byToken:    make(map[string]*pendingQuestion),
 		appTurns:   make(map[string]chan struct{}),
@@ -66,7 +66,7 @@ func (b *Broker) Ask(ctx context.Context, connection *protocol.Connection) (Answ
 	if unasked := (Question{Connection: connection}); b.unanswered.askedRecently(unasked.coalescingKey()) {
 		return Answer{}, unasked, ErrRecentlyUnanswered
 	}
-	ctx, cancel := context.WithTimeout(ctx, b.timeout)
+	ctx, cancel := context.WithTimeout(ctx, b.timing.PromptTimeout())
 	defer cancel()
 
 	deadline, _ := ctx.Deadline()

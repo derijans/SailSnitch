@@ -13,6 +13,8 @@ import (
 	"google.golang.org/grpc/codes"
 	"google.golang.org/grpc/status"
 
+	"sailsnitch/agent/internal/daemonlink"
+	"sailsnitch/agent/internal/daemonsettings"
 	"sailsnitch/agent/internal/prompt"
 	"sailsnitch/agent/internal/protocol"
 	"sailsnitch/agent/internal/recent"
@@ -26,35 +28,49 @@ type Asker interface {
 	Ask(ctx context.Context, connection *protocol.Connection) (prompt.Answer, prompt.Question, error)
 }
 
+// PromptDefaults gives the answer for questions nobody answers.
+type PromptDefaults interface {
+	PromptDefaults() prompt.Defaults
+}
+
+// Parts are the agent parts the server works with.
+type Parts struct {
+	Asker          Asker
+	Defaults       PromptDefaults
+	Rules          *rules.Store
+	Events         *recent.Events
+	Daemon         *daemonlink.Link
+	DaemonSettings *daemonsettings.Mirror
+}
+
 // Server serves the daemon.
 type Server struct {
 	protocol.UnimplementedUIServer
 
-	asker  Asker
-	rules  *rules.Store
-	events *recent.Events
-
+	parts  Parts
 	sendMu sync.Mutex
 }
 
-// New returns a server that asks through asker and tracks rules and events.
-func New(asker Asker, store *rules.Store, events *recent.Events) *Server {
-	return &Server{asker: asker, rules: store, events: events}
+// New returns a server built from parts.
+func New(parts Parts) *Server {
+	return &Server{parts: parts}
 }
 
 // Ping records the daemon's latest connection events.
 func (s *Server) Ping(_ context.Context, request *protocol.PingRequest) (*protocol.PingReply, error) {
-	s.events.Update(request.GetStats().GetEvents())
+	s.parts.Events.Update(request.GetStats().GetEvents())
 	return &protocol.PingReply{Id: request.GetId()}, nil
 }
 
-// AskRule prompts the user. Without an answer the daemon applies its
-// default action.
+// AskRule prompts the user. A question nobody answers gets the prompt
+// defaults, as an OpenSnitch pop-up that times out does.
 func (s *Server) AskRule(ctx context.Context, connection *protocol.Connection) (*protocol.Rule, error) {
-	answer, question, err := s.asker.Ask(ctx, connection)
+	answer, question, err := s.parts.Asker.Ask(ctx, connection)
 	if errors.Is(err, prompt.ErrUnanswered) {
-		logUnansweredQuestion(ctx, connection, err)
-		return nil, status.Error(codes.DeadlineExceeded, err.Error())
+		rule := s.parts.Defaults.PromptDefaults().AnswerFor(question).Rule(question)
+		logUnansweredQuestion(ctx, connection, err, rule)
+		s.keep(rule)
+		return rule, nil
 	}
 	if err != nil {
 		logFailedQuestion(ctx, connection, err)
@@ -62,22 +78,27 @@ func (s *Server) AskRule(ctx context.Context, connection *protocol.Connection) (
 	}
 	rule := answer.Rule(question)
 	logAnsweredQuestion(ctx, connection, rule)
-	if rule.GetDuration() != onceDuration {
-		s.rules.Remember(rule)
-	}
+	s.keep(rule)
 	return rule, nil
 }
 
-// Subscribe receives the daemon's configuration and rules.
+// Subscribe receives the daemon's configuration and rules, and returns it
+// with the prompt default action as the daemon's action while connected.
 func (s *Server) Subscribe(_ context.Context, config *protocol.ClientConfig) (*protocol.ClientConfig, error) {
 	slog.Info("daemon subscribed", "name", config.GetName(), "version", config.GetVersion(), "rules", len(config.GetRules()))
-	s.rules.ReplaceAll(config.GetRules())
-	return config, nil
+	s.parts.Rules.ReplaceAll(config.GetRules())
+	s.parts.DaemonSettings.Update(config)
+	reply, err := daemonsettings.SubscribeReply(config, s.parts.Defaults.PromptDefaults().Action)
+	if err != nil {
+		slog.Warn("daemon keeps its own default action", "error", err)
+		return config, nil
+	}
+	return reply, nil
 }
 
-// Notifications keeps the stream that carries rule changes to the daemon.
+// Notifications keeps the stream that carries changes to the daemon.
 func (s *Server) Notifications(stream protocol.UI_NotificationsServer) error {
-	disconnect := s.rules.Connect(func(notification *protocol.Notification) error {
+	disconnect := s.parts.Daemon.Connect(func(notification *protocol.Notification) error {
 		s.sendMu.Lock()
 		defer s.sendMu.Unlock()
 		return stream.Send(notification)
@@ -92,7 +113,7 @@ func (s *Server) Notifications(stream protocol.UI_NotificationsServer) error {
 		if reply.GetCode() == protocol.NotificationReplyCode_ERROR {
 			slog.Warn("daemon rejected a change", "id", reply.GetId(), "reason", reply.GetData())
 		}
-		s.rules.Acknowledge(reply)
+		s.parts.Daemon.Acknowledge(reply)
 	}
 }
 
@@ -100,4 +121,10 @@ func (s *Server) Notifications(stream protocol.UI_NotificationsServer) error {
 func (s *Server) PostAlert(_ context.Context, alert *protocol.Alert) (*protocol.MsgResponse, error) {
 	slog.Info("daemon alert", "type", alert.GetType().String(), "what", alert.GetWhat().String(), "text", alert.GetText())
 	return &protocol.MsgResponse{Id: alert.GetId()}, nil
+}
+
+func (s *Server) keep(rule *protocol.Rule) {
+	if rule.GetDuration() != onceDuration {
+		s.parts.Rules.Remember(rule)
+	}
 }
