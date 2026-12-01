@@ -108,3 +108,9 @@ These cannot run on Sailfish OS 5.2 and were dead code there:
 - `procmon.GetInodeFromNetstat` no longer takes an entry argument that it overwrote.
 - A connection log line at INFO level for every new connection: protocol, pid, uid, executable, destination, action, and rule. Command lines and environment are not logged.
 - Flaky tests: `procmon` cache test state leaked between runs; the task manager test logged after it finished.
+
+### Packaging and the hardened unit (new, M5)
+
+- **`-remove-interception-rules`** (`leftover_interception.go`, `firewall/leftovers.go`, `firewall/iptables/leftovers.go`): deletes every copy of the two interception rules for the configured queue in both families, then exits. `sailsnitchd.service` runs it as `ExecStopPost`, and the package runs it in `%preun`, so no NFQUEUE rule survives a crash or an uninstall. If the configuration cannot be read, it uses the shipped queue 0 with bypass.
+- **Shipped configuration:** `InterceptionDisabled: true` (the user's decision: the firewall stays off until it is switched on in the app) and `DefaultAction: allow`.
+- **Process event monitor:** upstream always called `setns` into the network namespace of pid 1. The hardened unit has no `CAP_SYS_ADMIN` and sets `RestrictNamespaces=yes`, so this failed with `operation not permitted`. `netlink/procmon/initnamespace.go` now switches only when the daemon is in another namespace. The monitor still does not start on the Jolla Phone 2026: its kernel has `CONFIG_CONNECTOR` unset, so the proc connector socket fails with `protocol not supported` with or without hardening. The connector is optional: the daemon falls back to `/proc` scanning, and identity resolution uses sock_diag and `/proc`.

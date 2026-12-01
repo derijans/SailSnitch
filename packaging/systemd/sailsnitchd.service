@@ -1,0 +1,36 @@
+[Unit]
+Description=SailSnitch application firewall daemon
+After=connman.service
+Wants=connman.service
+
+[Service]
+Type=simple
+ExecStartPre=+/usr/bin/touch /run/xtables.lock
+ExecStart=/usr/bin/sailsnitchd
+ExecStopPost=/usr/bin/sailsnitchd -remove-interception-rules
+Restart=on-failure
+RestartSec=2
+Group=sailsnitch
+UMask=0077
+RuntimeDirectory=sailsnitch
+RuntimeDirectoryMode=0770
+RuntimeDirectoryPreserve=yes
+CapabilityBoundingSet=CAP_NET_ADMIN CAP_NET_RAW CAP_SYS_PTRACE CAP_DAC_READ_SEARCH
+NoNewPrivileges=yes
+ProtectSystem=strict
+ProtectHome=read-only
+ReadWritePaths=/etc/sailsnitch /run/sailsnitch
+PrivateTmp=yes
+PrivateDevices=yes
+ProtectKernelTunables=yes
+ProtectKernelModules=yes
+ProtectControlGroups=yes
+RestrictAddressFamilies=AF_UNIX AF_NETLINK AF_INET AF_INET6
+RestrictNamespaces=yes
+RestrictRealtime=yes
+LockPersonality=yes
+MemoryDenyWriteExecute=yes
+SystemCallArchitectures=native
+
+[Install]
+WantedBy=multi-user.target

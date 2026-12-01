@@ -25,6 +25,7 @@ type Firewall interface {
 	QueueDNSResponses(bool, bool) (error, error)
 	QueueConnections(bool, bool) (error, error)
 	CleanRules(bool)
+	RemoveLeftoverInterception(uint16, bool)
 
 	AddSystemRules(bool, bool)
 	DeleteSystemRules(bool, bool, bool)

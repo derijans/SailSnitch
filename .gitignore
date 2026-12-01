@@ -9,6 +9,7 @@
 # Sailfish SDK (sfdk) build output
 RPMS/
 /app/build*/
+/build-app/
 *.rpm
 *.o
 moc_*.cpp

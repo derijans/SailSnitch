@@ -5,7 +5,6 @@ import (
 	"time"
 
 	"github.com/vishvananda/netlink"
-	"github.com/vishvananda/netns"
 
 	"sailsnitch/daemon/log"
 )
@@ -35,14 +34,7 @@ func ProcEventsMonitor(done <-chan struct{}) {
 	runtime.LockOSThread()
 	defer runtime.UnlockOSThread()
 
-	pid1ns, err := netns.GetFromPid(1)
-	if err != nil {
-		log.Warning("unable to start netlink.ProcEventMonitor (0): %s", err)
-		return
-	}
-
-	err = netns.Set(pid1ns)
-	if err != nil {
+	if err := joinInitNetworkNamespace(); err != nil {
 		log.Warning("unable to start netlink.ProcEventMonitor (1): %s", err)
 		return
 	}

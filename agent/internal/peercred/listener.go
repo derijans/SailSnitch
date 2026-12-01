@@ -11,11 +11,15 @@ import (
 	"log/slog"
 	"net"
 	"os"
+	"path/filepath"
+	"syscall"
 
 	"golang.org/x/sys/unix"
 )
 
 const socketMode fs.FileMode = 0o660
+
+const keepOwner = -1
 
 // Listener accepts only connections whose peer runs as AllowedUID.
 type Listener struct {
@@ -32,11 +36,26 @@ func Listen(path string, allowedUID uint32) (*Listener, error) {
 	if err != nil {
 		return nil, err
 	}
-	if err := os.Chmod(path, socketMode); err != nil {
+	if err := shareWithDirectoryGroup(path); err != nil {
 		listener.Close()
 		return nil, err
 	}
 	return &Listener{Listener: listener, AllowedUID: allowedUID}, nil
+}
+
+func shareWithDirectoryGroup(path string) error {
+	directory, err := os.Stat(filepath.Dir(path))
+	if err != nil {
+		return err
+	}
+	directoryOwner, isUnixStat := directory.Sys().(*syscall.Stat_t)
+	if !isUnixStat {
+		return fmt.Errorf("no owner information for the directory of %s", path)
+	}
+	if err := os.Lchown(path, keepOwner, int(directoryOwner.Gid)); err != nil {
+		return err
+	}
+	return os.Chmod(path, socketMode)
 }
 
 func removeStaleSocket(path string) error {

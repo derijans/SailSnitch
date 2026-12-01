@@ -1,0 +1,15 @@
+[Unit]
+Description=SailSnitch session agent
+After=lipstick.service
+
+[Service]
+Type=dbus
+BusName=org.sailsnitch.Agent
+ExecStart=/usr/bin/sailsnitch-agent
+Restart=on-failure
+RestartSec=5
+UMask=0077
+NoNewPrivileges=yes
+
+[Install]
+WantedBy=post-user-session.target

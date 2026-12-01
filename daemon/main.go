@@ -88,6 +88,7 @@ var (
 func init() {
 	flag.BoolVar(&showVersion, "version", debug, "Show daemon version of this executable and exit.")
 	flag.BoolVar(&checkRequirements, "check-requirements", debug, "Check system requirements for incompatibilities.")
+	flag.BoolVar(&removeInterception, "remove-interception-rules", removeInterception, "Remove the interception rules a stopped daemon left behind, then exit.")
 
 	flag.StringVar(&procmonMethod, "process-monitor-method", procmonMethod, "Only proc is supported.")
 	flag.StringVar(&uiSocket, "ui-socket", uiSocket, "Path the UI gRPC service listener (https://github.com/grpc/grpc/blob/master/doc/naming.md).")
@@ -306,6 +307,10 @@ func main() {
 		core.CheckSysRequirements()
 		os.Exit(0)
 	}
+	if removeInterception {
+		setupLogging()
+		os.Exit(removeLeftoverInterception())
+	}
 
 	setupLogging()
 	setupProfiling()
@@ -338,12 +343,7 @@ func main() {
 	uiClient = ui.NewClient(uiSocket, configFile, stats, rules, loggerMgr)
 	setupQuestions()
 
-	// default expected queue from the cli is 0. If it's greater than 0
-	// overwrite config value (which by default is also 0)
-	qNum := cfg.FwOptions.QueueNum
-	if uint16(queueNum) != cfg.FwOptions.QueueNum && queueNum > 0 {
-		qNum = uint16(queueNum)
-	}
+	qNum := queueNumber(cfg)
 	log.Info("Using queue number %d ...", qNum)
 
 	setupWorkers()

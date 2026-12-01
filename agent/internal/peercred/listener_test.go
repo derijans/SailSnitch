@@ -7,6 +7,7 @@ import (
 	"net"
 	"os"
 	"path/filepath"
+	"syscall"
 	"testing"
 	"time"
 )
@@ -57,6 +58,47 @@ func TestOtherUIDIsDisconnected(t *testing.T) {
 
 	if _, err := client.Read(make([]byte, 1)); err != io.EOF {
 		t.Fatalf("read from rejected connection = %v, want EOF", err)
+	}
+}
+
+func supplementaryGroup(t *testing.T) int {
+	t.Helper()
+	groups, err := os.Getgroups()
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, group := range groups {
+		if group != os.Getgid() {
+			return group
+		}
+	}
+	t.Skip("the test user has no supplementary group")
+	return 0
+}
+
+func TestSocketTakesTheGroupOfItsDirectory(t *testing.T) {
+	socketGroup := supplementaryGroup(t)
+	directory := t.TempDir()
+	if err := os.Chown(directory, -1, socketGroup); err != nil {
+		t.Fatal(err)
+	}
+	path := filepath.Join(directory, "ui.sock")
+
+	listener, err := Listen(path, 0)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer listener.Close()
+
+	info, err := os.Lstat(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got := int(info.Sys().(*syscall.Stat_t).Gid); got != socketGroup {
+		t.Fatalf("socket group = %d, want the directory group %d", got, socketGroup)
+	}
+	if got := info.Mode().Perm(); got != socketMode {
+		t.Fatalf("socket mode = %v, want %v", got, socketMode)
 	}
 }
 

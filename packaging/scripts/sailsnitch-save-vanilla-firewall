@@ -1,0 +1,35 @@
+#!/bin/sh
+set -eu
+
+readonly state_dir=/var/lib/sailsnitch
+readonly backup_dir=$state_dir/vanilla-firewall
+readonly interception_rule_pattern='-j NFQUEUE --queue-num 0'
+
+save_family() {
+    family=$1
+    "$family-save" >"$work_dir/$family.rules"
+    if grep -q -e "$interception_rule_pattern" "$work_dir/$family.rules"; then
+        echo "not saving the vanilla firewall: $family holds SailSnitch interception rules" >&2
+        return 1
+    fi
+}
+
+save_origin() {
+    echo "saved_utc=$(date -u +%Y-%m-%dT%H:%M:%SZ)"
+    grep -e '^VERSION_ID=' /etc/os-release
+}
+
+if [ -e "$backup_dir" ]; then
+    echo "keeping the existing vanilla firewall backup in $backup_dir" >&2
+    exit 0
+fi
+
+umask 077
+mkdir -p "$state_dir"
+work_dir=$(mktemp -d "$backup_dir.XXXXXX")
+trap 'rm -rf "$work_dir"' EXIT
+save_family iptables
+save_family ip6tables
+save_origin >"$work_dir/origin"
+mv "$work_dir" "$backup_dir"
+trap - EXIT

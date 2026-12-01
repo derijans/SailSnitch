@@ -22,6 +22,7 @@
   "LogUTC": true,
   "LogMicro": false,
   "Firewall": "iptables",
+  "InterceptionDisabled": true,
   "FwOptions": {
     "ConfigPath": "/etc/sailsnitch/system-fw.json",
     "MonitorInterval": "10s",
