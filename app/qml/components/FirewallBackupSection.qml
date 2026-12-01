@@ -88,4 +88,10 @@ Column {
         color: Theme.secondaryHighlightColor
         text: qsTr("Remove SailSnitch first. Restoring replaces the firewall with the backup and restarts ConnMan, so the network drops for a moment.")
     }
+
+    InfoLabel {
+        visible: section.ready && section.backup.hasBackup
+        color: Theme.errorColor
+        text: qsTr("An active VPN or tethering may disconnect and need to be reconnected.")
+    }
 }
