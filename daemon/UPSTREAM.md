@@ -108,6 +108,7 @@ These cannot run on Sailfish OS 5.2 and were dead code there:
 - `procmon.GetInodeFromNetstat` no longer takes an entry argument that it overwrote.
 - A connection log line at INFO level for every new connection: protocol, pid, uid, executable, destination, action, and rule. Command lines and environment are not logged.
 - Flaky tests: `procmon` cache test state leaked between runs; the task manager test logged after it finished.
+- The `ui` client tests started the real iptables backend. Where iptables was installed but the tests did not run as root, the interception rule failed and `log.Fatal` ended the whole test binary; as root, the tests would have changed the host firewall. Their configurations now name a backend that does not exist (`test-no-firewall`), so the firewall reload only logs an error.
 
 ### Packaging and the hardened unit (new, M5)
 

@@ -22,7 +22,7 @@
     "LogLevel": 0,
     "LogUTC": true,
     "LogMicro": false,
-    "Firewall": "iptables",
+    "Firewall": "test-no-firewall",
     "FwOptions": {
         "ConfigPath": "../system-fw.json",
         "MonitorInterval": "25s",

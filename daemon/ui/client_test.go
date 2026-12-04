@@ -6,7 +6,6 @@ import (
 	"time"
 
 	"sailsnitch/daemon/core"
-	"sailsnitch/daemon/firewall/iptables"
 	"sailsnitch/daemon/log"
 	"sailsnitch/daemon/log/loggers"
 	"sailsnitch/daemon/procmon"
@@ -14,6 +13,8 @@ import (
 	"sailsnitch/daemon/statistics"
 	"sailsnitch/daemon/ui/config"
 )
+
+const firewallNotStartedInTests = "test-no-firewall"
 
 var (
 	defaultConfig = &config.Config{
@@ -24,7 +25,7 @@ var (
 		DefaultAction:     "allow",
 		DefaultDuration:   "once",
 		InterceptUnknown:  false,
-		Firewall:          "iptables",
+		Firewall:          firewallNotStartedInTests,
 		FwOptions: config.FwOptions{
 			ConfigPath:      "../system-fw.json",
 			MonitorInterval: "15s",
@@ -144,7 +145,6 @@ func TestClientReloadingConfig(t *testing.T) {
 		//reloadConfig.ProcMonitorMethod = procmon.MethodProc
 		reloadConfig.DefaultAction = string(rule.Deny)
 		reloadConfig.InterceptUnknown = true
-		reloadConfig.Firewall = iptables.Name
 		reloadConfig.FwOptions.QueueBypass = true
 		reloadConfig.Server.Address = "unix:///run/user/1000/opensnitch/osui.sock"
 
