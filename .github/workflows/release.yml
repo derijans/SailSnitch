@@ -1,0 +1,129 @@
+name: Release
+
+on:
+  release:
+    types: ["published"]
+
+permissions:
+  contents: read
+
+env:
+  SFOS_TARGET: SailfishOS-5.1.0.11-aarch64
+  SFOS_SDK_IMAGE: coderus/sailfishos-platform-sdk:5.1.0.11@sha256:31ba115546972af3630f4690acc204a4e09701358ae39be1883ca70e0eadda86
+
+jobs:
+  version:
+    name: Check tag matches package version
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+
+      - name: Compare tag with spec versions
+        env:
+          RELEASE_TAG_NAME: ${{ github.event.release.tag_name }}
+        run: |
+          for spec in packaging/rpm/*.spec; do
+            spec_version=$(sed -n 's/^Version:[[:space:]]*//p' "$spec")
+            if [ "v$spec_version" != "$RELEASE_TAG_NAME" ]; then
+              echo "$spec has version $spec_version, release tag is $RELEASE_TAG_NAME" >&2
+              exit 1
+            fi
+          done
+
+  go-rpms:
+    name: Build daemon and agent RPMs
+    needs: version
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+
+      - name: Set up Go
+        uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5
+        with:
+          go-version-file: daemon/go.mod
+          cache-dependency-path: |
+            daemon/go.sum
+            agent/go.sum
+
+      - name: Install RPM tools
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends rpm binutils-aarch64-linux-gnu
+
+      - name: Build RPMs
+        run: sh packaging/build-go-rpms.sh . "$RUNNER_TEMP/rpmbuild"
+
+      - name: Collect RPMs
+        run: |
+          mkdir -p dist
+          cp "$RUNNER_TEMP"/rpmbuild/RPMS/aarch64/*.rpm dist/
+
+      - name: Upload artifact
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
+        with:
+          name: sailsnitch-go-rpms
+          path: dist/*.rpm
+          if-no-files-found: error
+          retention-days: 14
+
+  app-rpm:
+    name: Build app RPM
+    needs: version
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+
+      - name: Build RPM in the Sailfish SDK image
+        run: |
+          mkdir -p dist
+          chmod a+w dist
+          docker run --rm --privileged \
+            -v "$GITHUB_WORKSPACE:/workspace:ro" \
+            -v "$GITHUB_WORKSPACE/dist:/dist" \
+            -e SFOS_TARGET \
+            "$SFOS_SDK_IMAGE" \
+            /bin/bash -euc '
+              cp -r /workspace "$HOME/sailsnitch"
+              cd "$HOME/sailsnitch"
+              mb2 -t "$SFOS_TARGET" -s packaging/rpm/sailsnitch.spec build
+              cp RPMS/*.rpm /dist/
+            '
+
+      - name: Upload artifact
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
+        with:
+          name: sailsnitch-app-rpm
+          path: dist/*.rpm
+          if-no-files-found: error
+          retention-days: 14
+
+  publish:
+    name: Publish release assets
+    needs: [go-rpms, app-rpm]
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - name: Download artifacts
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333
+        with:
+          path: release
+          pattern: sailsnitch-*
+          merge-multiple: true
+
+      - name: Write checksums
+        working-directory: release
+        run: |
+          for rpm in *.rpm; do
+            sha256sum "$rpm" > "$rpm.sha256"
+          done
+
+      - name: Upload release assets
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+          RELEASE_TAG_NAME: ${{ github.event.release.tag_name }}
+        run: gh release upload "$RELEASE_TAG_NAME" release/* --clobber
