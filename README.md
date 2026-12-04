@@ -24,7 +24,7 @@ On Sailfish OS 5.2 most apps run in a sailjail (firejail) sandbox. SailSnitch us
 
 ## What works
 
-Phase 1 is done: native Sailfish apps and system services. All of the following was checked on a Jolla Phone 2026 running Sailfish OS 5.2.0.22:
+Native Sailfish apps and system services are covered. All of the following was checked on a Jolla Phone 2026 running Sailfish OS 5.2.0.22:
 
 - Prompts as notifications, and the full Prompt page with allow, deny or reject; once, 30 seconds to 24 hours, until restart, or always; and rules for an app, a host, a domain, an IP address, a port or a user id.
 - Several apps asking at the same time. Each app gets one prompt at a time; its other questions wait in a queue.
@@ -35,7 +35,7 @@ Phase 1 is done: native Sailfish apps and system services. All of the following 
 
 ## What does not work yet
 
-- **Android apps (AppSupport) are not filtered at all.** Their traffic (uids 500000 to 699999) passes without a prompt and without rules. This is Phase 2, and it has not started.
+- **Android apps (AppSupport) are not filtered at all.** Their traffic (uids 500000 to 699999) passes without a prompt and without rules. See the roadmap below.
 - **Inbound traffic is not filtered.** ConnMan's own firewall rules still apply as usual.
 - **SailSnitch fails open.** If the daemon is stopped or crashes, connections pass (`--queue-bypass`). Connections made during boot, before the daemon has started, are not filtered either.
 - **One phone, one OS version.** Only the Jolla Phone 2026 with Sailfish OS 5.2.0.22 has been tested, and the Browser is the only sandboxed app with network access that was tried. Apps whose desktop file names their binary without an absolute path cannot be verified and show up as unverified programs.
@@ -46,18 +46,21 @@ Phase 1 is done: native Sailfish apps and system services. All of the following 
 
 ## Requirements
 
-| What | Version |
-|------|---------|
+| What | Needed |
+|------|--------|
 | Phone | Jolla Phone 2026 (aarch64). Other aarch64 phones with Sailfish OS 5.2 may work, but nobody has tried |
 | Sailfish OS | 5.2.0.22 or later |
-| On the phone | Developer mode, so that you can run commands as root with `devel-su` |
-| Build host | Linux with the [Sailfish SDK](https://docs.sailfishos.org/Tools/Sailfish_SDK/) (`sfdk`, tested with 3.13.5 and the Docker build engine) and its `SailfishOS-5.1.0.11-aarch64` target |
-| Go | 1.27.4 or later, on the build host |
-| Other build tools | `make`, `rpmbuild`, and `aarch64-linux-gnu-strip` (Debian package `binutils-aarch64-linux-gnu`) |
-
-There is no public Sailfish OS 5.2 build target yet. The app built for 5.1 runs fine on 5.2.
+| Developer mode | On, so that you can run commands as root with `devel-su` |
 
 ## Build
+
+You need a Linux build host with:
+
+- the [Sailfish SDK](https://docs.sailfishos.org/Tools/Sailfish_SDK/) (`sfdk`, tested with 3.13.5 and the Docker build engine) and its `SailfishOS-5.1.0.11-aarch64` target
+- Go 1.27.4 or later
+- `make`, `rpmbuild`, and `aarch64-linux-gnu-strip` (Debian package `binutils-aarch64-linux-gnu`)
+
+There is no public Sailfish OS 5.2 build target yet. The app built for 5.1 runs fine on 5.2.
 
 The daemon and the agent are static Go programs (`CGO_ENABLED=0`). They build with the host Go and `rpmbuild`, because the Sailfish SDK has no Go package. The app builds with `sfdk`. Run both from the root of a checkout on the build host:
 
@@ -144,7 +147,13 @@ SailSnitch keeps its systemd units simple so that it cannot hold up the boot. If
 
 ## Status
 
-Version 0.1.0. Early, and tested on one phone. Expect rough edges, and keep the recovery steps above at hand the first time you turn the firewall on. Phase 2 (Android apps) and Phase 3 (fail-closed mode, IPv6 and QUIC checks, battery measurements, published packages) are still ahead.
+Version 0.1.0. Early, and tested on one phone. Expect rough edges, and keep the recovery steps above at hand the first time you turn the firewall on.
+
+## Roadmap
+
+1. **Native apps.** Done in 0.1.0.
+2. **Android apps.** Prompts and rules for AppSupport apps, named by their Android package. Not started.
+3. **Hardening and release.** An optional fail-closed mode, tests with VPNs, tethering, QUIC, DNS over HTTPS and IPv6-only networks, battery measurements, and published packages.
 
 ## License and credits
 
