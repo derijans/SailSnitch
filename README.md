@@ -1,6 +1,6 @@
 # SailSnitch
 
-Interactive outbound application firewall for Sailfish OS 5 on the Jolla Phone 2026.
+Interactive outbound / inbound application firewall for Sailfish OS 5 on the Jolla Phone 2026.
 
 ## Components
 
